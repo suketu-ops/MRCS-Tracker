@@ -3,7 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>MRCS QBank Tracker Pro Max — v126.1 (exam 13 Jan 2027)</title>
+<title>MRCS QBank Tracker Pro Max — v127.0 (exam 13 Jan 2027)</title>
+<!-- v127.0 blitz: Telegram daily-quiz bank rapid-fire mode (read-aloud, auto-advance, drill-history + SRS wired) -->
 <!-- v126 apple design pass -->
 
 <!-- V79: PWA Meta Tags -->
@@ -2118,6 +2119,7 @@
                  wears the theme's primary style; peers go quiet. Subcaptions replace
                  the old three-line mono legend. -->
             <button class="btn btn-big" id="btn-reclear" onclick="openReclearWizard()" style="margin-top:8px;">🎯 Drill Questions<span class="btn-sub">real questions in-app · CSC + all domains</span></button>
+            <button class="btn btn-big btn-soft" id="btn-blitz" onclick="openBlitz()" style="margin-top:8px;">⚡ Blitz<span class="btn-sub">daily-quiz bank · rapid-fire, read aloud</span></button>
             <button class="btn btn-big btn-soft" id="btn-go" style="margin-top:8px;">▶ Start Session<span class="btn-sub">timer for your own QBank · PasTest / eMRCS</span></button>
             <button class="btn btn-big btn-soft" onclick="window.open('simulator.html','_blank')" style="margin-top:8px;">📝 Exam Simulator<span class="btn-sub">timed Pearson VUE-style mock · 2367 Qs</span></button>
         </div>
@@ -2864,6 +2866,62 @@
     </div>
   </div>
 
+  <!-- ===== v127: BLITZ — Telegram daily-quiz bank, rapid-fire + read-aloud ===== -->
+  <div id="v-blitz" class="view" style="max-width:600px;">
+
+    <!-- setup card -->
+    <div id="blitz-setup">
+        <div class="dash-lbl" style="text-align:center;">⚡ TELEGRAM BLITZ</div>
+        <div style="text-align:center; font-size:0.68rem; opacity:0.85; margin:2px 0 12px 0;">The channel's daily quizzes, rapid-fire. Wrongs feed your drill history + SRS cards.</div>
+        <div class="row" style="justify-content:center; gap:6px; flex-wrap:wrap;">
+            <button class="btn btn-sm btn-ghost rc-scope" id="btn-blitz-scope-csc" onclick="blitzLoadBank('csc')" style="font-size:0.7rem;">🎯 CSC</button>
+            <button class="btn btn-sm btn-ghost rc-scope" id="btn-blitz-scope-new" onclick="blitzLoadBank('new')" style="font-size:0.7rem;">🆕 Not in QBank</button>
+            <button class="btn btn-sm btn-ghost rc-scope" id="btn-blitz-scope-hot" onclick="blitzLoadBank('hot')" style="font-size:0.7rem;">🔥 Channel favourites</button>
+            <button class="btn btn-sm btn-ghost rc-scope" id="btn-blitz-scope-all" onclick="blitzLoadBank('all')" style="font-size:0.7rem;">🌐 All</button>
+        </div>
+        <div id="blitz-parse-status" style="text-align:center; font-size:0.72rem; margin:12px 0; opacity:0.92; min-height:1.2em;">Pick a scope to load the bank.</div>
+        <div class="row" style="justify-content:center; gap:6px; flex-wrap:wrap; margin-bottom:6px;">
+            <button class="btn btn-sm btn-ghost" id="btn-blitz-voice" onclick="blitzToggleVoice()" style="font-size:0.7rem;">🔊 Voice on</button>
+            <button class="btn btn-sm btn-ghost blitz-pace" data-pace="3" onclick="blitzSetPace(3)" style="font-size:0.7rem;">3s</button>
+            <button class="btn btn-sm btn-ghost blitz-pace" data-pace="5" onclick="blitzSetPace(5)" style="font-size:0.7rem;">5s</button>
+            <button class="btn btn-sm btn-ghost blitz-pace" data-pace="8" onclick="blitzSetPace(8)" style="font-size:0.7rem;">8s</button>
+            <button class="btn btn-sm btn-ghost blitz-pace" data-pace="0" onclick="blitzSetPace(0)" style="font-size:0.7rem;">✋ Manual</button>
+        </div>
+        <div style="text-align:center; font-size:0.62rem; opacity:0.82; margin-bottom:12px;">Pace = how long the answer stays up before the next question.</div>
+        <div class="row" style="justify-content:center; gap:8px;">
+            <button class="btn btn-sm" id="btn-blitz-start" style="background:var(--accent2); color:#111;" onclick="startBlitzSession()" disabled>Start Blitz</button>
+            <button class="btn btn-sm btn-ghost" onclick="show('v-setup')">← Back</button>
+        </div>
+    </div>
+
+    <!-- run panel -->
+    <div id="blitz-run" style="display:none;">
+        <div class="rc-header">
+            <div class="rc-progress" id="blitz-progress-lbl">0 · 0/0</div>
+            <div class="rc-timer" id="blitz-elapsed">0:00</div>
+        </div>
+        <div class="rc-topic" id="blitz-topic-tag"></div>
+        <div class="blitz-qtext" id="blitz-qtext"></div>
+        <div class="blitz-options" id="blitz-options"></div>
+        <div id="blitz-reveal" style="display:none;">
+            <div id="blitz-verdict" class="rc-verdict"></div>
+            <div id="blitz-meta" class="blitz-meta"></div>
+            <div id="blitz-explanation" class="rc-explanation md-content"></div>
+            <div class="bar-track" id="blitz-ring-track" style="margin-top:10px;"><div class="bar-fill" id="blitz-ring" style="width:100%; background:var(--accent2);"></div></div>
+            <div class="rc-grade-row">
+                <button class="btn btn-sm btn-ghost" id="blitz-misclick" style="display:none; font-size:0.6rem; border-color:var(--stroke);" onclick="blitzOverrideCorrect()">↺ Misclick — I knew this</button>
+                <button class="btn btn-sm btn-ghost" id="blitz-hold" style="font-size:0.65rem;" onclick="blitzToggleHold()">⏸ Hold</button>
+                <button class="btn btn-sm" style="background:var(--accent2); color:#111;" onclick="blitzAdvance()">Next →</button>
+            </div>
+        </div>
+        <div class="row" style="justify-content:center; gap:8px; margin-top:16px;">
+            <button class="btn btn-sm btn-ghost" style="border-color:var(--err-red); color:var(--err-red);" onclick="blitzEnd()">⏹ End Blitz</button>
+        </div>
+    </div>
+
+    <!-- debrief panel -->
+    <div id="blitz-debrief" style="display:none;"></div>
+  </div>
 
     <div class="modal-overlay" id="ai-modal" onmousedown="aiModalOverlayDown(event)" onmouseup="aiModalOverlayUp(event)">
     <div class="modal-content" style="max-width: 800px;" id="ai-modal-content" onclick="event.stopPropagation()">
@@ -2901,6 +2959,44 @@
     <button type="button" class="tabbar-btn" id="tabbar-bank" onclick="_tabGo('bank')"><span class="tabbar-ico">📥</span><span class="tabbar-lbl">Review</span></button>
   </div>
 </nav>
+
+<!-- v127: Blitz styles — own <style> block, tokens from :root, motion gated to no-preference -->
+<style id="blitz-css">
+#v-blitz .rc-scope.on { border-color: var(--accent2); color: var(--accent2); }
+.blitz-pace.on { border-color: var(--accent2) !important; color: var(--accent2) !important; }
+.blitz-qtext {
+    font-size: 1.02rem; line-height: 1.45; font-weight: 600; margin: 10px 0 14px 0;
+    min-height: 3em; white-space: pre-wrap;
+}
+.blitz-options { display: flex; flex-direction: column; gap: 8px; }
+.blitz-opt {
+    text-align: left; padding: 11px 12px; border: 1.5px solid var(--stroke);
+    border-radius: 12px; background: var(--surface-soft, rgba(255,255,255,0.04));
+    color: inherit; font-size: 0.82rem; line-height: 1.35; cursor: pointer;
+    touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+    width: 100%; font-family: inherit; opacity: 1;
+}
+.blitz-opt:active { transform: scale(0.985); }
+.blitz-opt:focus-visible { outline: 2px solid var(--accent2); outline-offset: 2px; }
+.blitz-opt .bl { font-weight: 800; margin-right: 8px; color: var(--accent2); }
+.blitz-opt.correct { border-color: var(--ok); background: rgba(74,222,128,0.12); }
+.blitz-opt.wrong-pick { border-color: var(--err-red); background: rgba(255,82,82,0.12); }
+.blitz-opt.dim { opacity: 0.55; }
+.blitz-opt[disabled] { cursor: default; }
+.blitz-meta { font-size: 0.68rem; opacity: 0.88; margin: 6px 0 2px 0; display: flex; gap: 6px; flex-wrap: wrap; }
+.blitz-chip { border: 1px solid var(--stroke); border-radius: 999px; padding: 2px 9px; }
+.blitz-chip.warn { border-color: var(--warn, #ffab00); color: var(--warn, #ffab00); }
+.blitz-debrief-card { border: 1px solid var(--stroke); border-radius: 14px; padding: 14px; margin-top: 10px; }
+.blitz-wrong-item { border-top: 1px solid var(--stroke); padding: 8px 0; font-size: 0.74rem; }
+.blitz-wrong-item summary { cursor: pointer; line-height: 1.35; }
+.blitz-wrong-item .exp { font-size: 0.7rem; opacity: 0.9; margin-top: 6px; line-height: 1.4; }
+@media (prefers-reduced-motion: no-preference) {
+    .blitz-flash { animation: blitzFlash 0.34s cubic-bezier(0.2, 0.9, 0.3, 1) both; }
+    @keyframes blitzFlash { from { opacity: 0; transform: translateY(6px) scale(0.985); } to { opacity: 1; transform: none; } }
+    .blitz-opt-in { animation: blitzOptIn 0.3s cubic-bezier(0.2, 0.9, 0.3, 1) both; }
+    @keyframes blitzOptIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+}
+</style>
 
 <!-- v120: Chart.js vendored same-origin so charts survive offline (was cdnjs; SW precaches it) -->
 <script src="chart.umd.js"></script>
@@ -8680,6 +8776,503 @@ function _reclearToast(text) {
     _reclearToastTimer = setTimeout(() => { t.style.opacity = '0'; t.style.transform = 'translateX(-50%) translateY(20px)'; }, 2600);
 }
 
+
+// ===== v127: BLITZ — Telegram daily-quiz bank, rapid-fire + read-aloud =====
+// A parallel presentation layer over the SAME primitives the drill uses:
+// DRILL_HISTORY + drillSaveHistory + drillSyncMarkDirty (v122 cloud sync),
+// drillMakeCardFromFail (SRS), drillOrderQueue (weakest-first ordering),
+// sessions pipeline (markSession/persistData/pushToCloud). No drill code paths
+// are entered, so the drill's behaviour is untouched.
+// Bank: Supabase mrcs_blitz_questions → own IndexedDB cache. The bank is paid
+// course content and is deliberately NOT bundled as a repo JSON fallback.
+const BLITZ_IDB_NAME = 'mrcs-blitz-bank';
+const BLITZ_IDB_STORE = 'questions';
+const BLITZ_IDB_META = 'meta';
+
+let _blitzPool = null;          // legacy-shaped rows for the current scope
+let _blitzScope = localStorage.getItem('mrcs-blitz-scope') || 'csc';
+let _blitzVoiceOn = localStorage.getItem('mrcs-blitz-voice') !== '0';
+let _blitzPace = (function(){ const p = parseInt(localStorage.getItem('mrcs-blitz-pace') || '5', 10); return isNaN(p) ? 5 : p; })();
+let _blitzVoice = null;
+let blitzSession = null;        // {items, idx, correct, wrong, flagged, cardsMade, perQ, startTs, scope}
+let _blitzAdvTimer = null, _blitzAdvRAF = null, _blitzAdvEndsAt = 0, _blitzAdvRemain = 0, _blitzHeld = false;
+let _blitzClockTimer = null;
+
+function _blitzIdbOpen() {
+    return new Promise((resolve, reject) => {
+        const req = indexedDB.open(BLITZ_IDB_NAME, 1);
+        req.onupgradeneeded = () => {
+            const db = req.result;
+            if(!db.objectStoreNames.contains(BLITZ_IDB_STORE)) db.createObjectStore(BLITZ_IDB_STORE, {keyPath:'qkey'});
+            if(!db.objectStoreNames.contains(BLITZ_IDB_META)) db.createObjectStore(BLITZ_IDB_META, {keyPath:'key'});
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+    });
+}
+function _blitzIdbGetAll(db) {
+    return new Promise((resolve, reject) => {
+        const req = db.transaction(BLITZ_IDB_STORE, 'readonly').objectStore(BLITZ_IDB_STORE).getAll();
+        req.onsuccess = () => resolve(req.result || []);
+        req.onerror = () => reject(req.error);
+    });
+}
+function _blitzIdbReplaceAll(db, rows) {
+    return new Promise((resolve, reject) => {
+        const tx = db.transaction([BLITZ_IDB_STORE, BLITZ_IDB_META], 'readwrite');
+        tx.objectStore(BLITZ_IDB_STORE).clear();
+        rows.forEach(r => tx.objectStore(BLITZ_IDB_STORE).put(r));
+        tx.objectStore(BLITZ_IDB_META).put({key:'fetchedAt', value: Date.now()});
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+    });
+}
+
+// Row count only (HEAD + Prefer: count=exact) — a few hundred bytes, not the bank.
+async function _blitzCloudCount(timeoutMs) {
+    if(!isSupabaseConfigured()) return null;
+    const ctl = (typeof AbortController === 'function') ? new AbortController() : null;
+    const t = ctl ? setTimeout(() => ctl.abort(), timeoutMs || 2500) : null;
+    try {
+        const res = await fetch(SUPABASE_URL + '/rest/v1/mrcs_blitz_questions?select=qkey', {
+            method: 'HEAD',
+            headers: {
+                'apikey': SUPABASE_KEY, 'Authorization': 'Bearer ' + SUPABASE_KEY,
+                'Prefer': 'count=exact', 'Range': '0-0'
+            },
+            signal: ctl ? ctl.signal : undefined
+        });
+        const m = String(res.headers.get('content-range') || '').match(/\/(\d+)\s*$/);
+        return m ? parseInt(m[1], 10) : null;
+    } catch(e) { return null; }
+    finally { if(t) clearTimeout(t); }
+}
+
+async function _blitzFetchFromCloud() {
+    if(!isSupabaseConfigured()) return null;
+    const PAGE = 1000;
+    const out = [];
+    try {
+        for(let offset = 0; ; offset += PAGE) {
+            const res = await fetch(SUPABASE_URL + '/rest/v1/mrcs_blitz_questions?select=*', {
+                headers: {
+                    'apikey': SUPABASE_KEY, 'Authorization': 'Bearer ' + SUPABASE_KEY,
+                    'Range': offset + '-' + (offset + PAGE - 1)
+                }
+            });
+            if(!res.ok && res.status !== 206) throw new Error('HTTP ' + res.status);
+            const page = await res.json();
+            if(!Array.isArray(page)) throw new Error('bad data');
+            out.push(...page);
+            if(page.length < PAGE) break;
+        }
+        return out;
+    } catch(e) { console.warn('[blitz] cloud fetch failed:', e); return null; }
+}
+
+const _BLITZ_DOMAIN_LABEL = { csc: 'CSC', trauma: 'Trauma', periop: 'Periop', abs_other: 'ABS' };
+function _blitzRowToLegacy(row) {
+    const optsObj = {};
+    (row.options || []).forEach(o => { optsObj[o.letter] = o.text; });
+    return {
+        question_text: row.stem, options: optsObj, correct_answer: row.correct_letter,
+        explanation: row.explanation || '',
+        topic: row.bank_topic || _BLITZ_DOMAIN_LABEL[row.domain] || 'Telegram',
+        qhash: 'tg_' + row.qkey,                // stable drillKey, never collides with the 2367 bank
+        source: 'telegram',
+        _isCsc: row.csc === true,
+        _blitz: true,
+        _times: row.times_asked || 1,
+        _votes: row.votes || {},
+        _review: row.review === true,
+        _inBank: row.in_bank === true,
+        _partial: row.partial === true
+    };
+}
+
+function _blitzInScope(it, scope) {
+    if(scope === 'csc') return it._isCsc;
+    if(scope === 'new') return !it._inBank;
+    if(scope === 'hot') return (it._times || 1) >= 5;
+    return true;
+}
+const BLITZ_SCOPE_LABEL = { csc: 'CSC', new: 'not-in-QBank', hot: 'channel favourites', all: 'full Telegram bank' };
+
+function openBlitz() {
+    show('v-blitz');
+    $('blitz-setup').style.display = '';
+    $('blitz-run').style.display = 'none';
+    $('blitz-debrief').style.display = 'none';
+    _blitzRenderControls();
+    blitzLoadBank(_blitzScope);
+}
+
+function _blitzRenderControls() {
+    ['csc','new','hot','all'].forEach(s => {
+        const b = $('btn-blitz-scope-' + s);
+        if(b) b.classList.toggle('on', s === _blitzScope && !!_blitzPool);
+    });
+    const v = $('btn-blitz-voice');
+    if(v) v.textContent = _blitzVoiceOn ? '🔊 Voice on' : '🔇 Voice off';
+    document.querySelectorAll('.blitz-pace').forEach(b => {
+        b.classList.toggle('on', parseInt(b.dataset.pace, 10) === _blitzPace);
+    });
+}
+
+function blitzToggleVoice() {
+    _blitzVoiceOn = !_blitzVoiceOn;
+    localStorage.setItem('mrcs-blitz-voice', _blitzVoiceOn ? '1' : '0');
+    if(!_blitzVoiceOn && ('speechSynthesis' in window)) { try { speechSynthesis.cancel(); } catch(e) {} }
+    _blitzRenderControls();
+}
+function blitzSetPace(p) {
+    _blitzPace = p;
+    localStorage.setItem('mrcs-blitz-pace', String(p));
+    _blitzRenderControls();
+}
+
+async function blitzLoadBank(scope) {
+    _blitzScope = scope;
+    localStorage.setItem('mrcs-blitz-scope', scope);
+    const statusEl = $('blitz-parse-status');
+    const startBtn = $('btn-blitz-start');
+    if(startBtn) startBtn.disabled = true;
+    if(statusEl) statusEl.textContent = 'Loading ' + (BLITZ_SCOPE_LABEL[scope] || scope) + '…';
+    try {
+        let cached = null;
+        try {
+            const db = await _blitzIdbOpen();
+            const got = await _blitzIdbGetAll(db);
+            if(got.length) cached = got;
+        } catch(e) { console.warn('[blitz] IndexedDB read failed:', e); }
+        // The bank grows daily (Telegram auto-pull), so the cache can go stale. A
+        // cheap exact-count probe decides; offline or slow (>2.5s) keeps the cache.
+        let rows = cached;
+        if(cached) {
+            const n = await _blitzCloudCount(2500);
+            if(n !== null && n !== cached.length) rows = null;
+        }
+        if(!rows) {
+            const fresh = await _blitzFetchFromCloud();
+            if(fresh && fresh.length) {
+                rows = fresh;
+                try {
+                    const db = await _blitzIdbOpen();
+                    await _blitzIdbReplaceAll(db, fresh);
+                } catch(e) { console.warn('[blitz] IndexedDB write failed:', e); }
+            } else {
+                rows = cached;   // refresh failed mid-way: a stale bank beats no bank
+            }
+        }
+        if(!rows || !rows.length) {
+            if(statusEl) statusEl.textContent = '⚠️ Blitz bank not reachable — open once online with Supabase configured (⚙ Settings).';
+            return;
+        }
+        const pool = rows.map(_blitzRowToLegacy).filter(it => !it._partial && _blitzInScope(it, scope));
+        _blitzPool = pool;
+        try { await drillHistoryPull(2500); } catch(e) {}
+        let unseen = 0, weak = 0, solid = 0;
+        pool.forEach(it => {
+            const h = DRILL_HISTORY[drillKey(it)];
+            if(!h || !h.seen) unseen++;
+            else if((h.streak || 0) <= 0) weak++;
+            else solid++;
+        });
+        const pct = pool.length ? Math.round((solid / pool.length) * 100) : 0;
+        if(statusEl) {
+            statusEl.innerHTML = '✓ <b>' + pool.length + '</b> in scope (' + (BLITZ_SCOPE_LABEL[scope] || scope) + ') — ' +
+                '<b style="color:var(--ok);">' + solid + ' cleared (' + pct + '%)</b> · ' + weak + ' to re-clear · ' + unseen + ' unseen.' +
+                '<div style="height:6px;border:1px solid var(--stroke);border-radius:4px;margin-top:6px;overflow:hidden;"><div style="height:100%;width:' + pct + '%;background:var(--ok);"></div></div>';
+        }
+        if(startBtn) startBtn.disabled = pool.length === 0;
+        _blitzRenderControls();
+    } catch(err) {
+        if(statusEl) statusEl.textContent = '⚠️ Could not load Blitz bank: ' + (err && err.message ? err.message : 'unknown');
+    }
+}
+
+// --- speech ---
+function _blitzPickVoice() {
+    if(_blitzVoice) return _blitzVoice;
+    if(!('speechSynthesis' in window)) return null;
+    const vs = speechSynthesis.getVoices() || [];
+    _blitzVoice =
+        vs.find(v => /en[-_]GB/i.test(v.lang) && /daniel|serena|kate|arthur|martha|stephanie/i.test(v.name)) ||
+        vs.find(v => /en[-_]GB/i.test(v.lang)) ||
+        vs.find(v => /^en/i.test(v.lang)) || null;
+    return _blitzVoice;
+}
+if('speechSynthesis' in window) {
+    try { speechSynthesis.addEventListener('voiceschanged', () => { _blitzVoice = null; }); } catch(e) {}
+}
+function _blitzSpeak(text) {
+    if(!_blitzVoiceOn || !('speechSynthesis' in window) || !text) return;
+    try {
+        speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(String(text).slice(0, 560));
+        const v = _blitzPickVoice();
+        if(v) u.voice = v;
+        u.rate = 1.06;
+        speechSynthesis.speak(u);
+    } catch(e) {}
+}
+function _blitzSpeechStop() {
+    if('speechSynthesis' in window) { try { speechSynthesis.cancel(); } catch(e) {} }
+}
+
+// --- session flow ---
+function startBlitzSession() {
+    if(!_blitzPool || !_blitzPool.length) return;
+    // iOS unlocks speech only inside a user gesture — this click is it.
+    if(_blitzVoiceOn && ('speechSynthesis' in window)) {
+        try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch(e) {}
+    }
+    const items = drillOrderQueue(_blitzPool).map(it => Object.assign({}, it));   // fresh copies: _recorded etc. per session
+    blitzSession = { items: items, idx: 0, correct: 0, wrong: 0, flagged: [], cardsMade: 0, perQ: [], startTs: Date.now(), scope: _blitzScope };
+    $('blitz-setup').style.display = 'none';
+    $('blitz-debrief').style.display = 'none';
+    $('blitz-run').style.display = '';
+    if(_blitzClockTimer) clearInterval(_blitzClockTimer);
+    _blitzClockTimer = setInterval(_blitzRenderClock, 1000);
+    blitzRenderCurrent();
+}
+
+function _blitzRenderClock() {
+    const s = blitzSession; const el = $('blitz-elapsed');
+    if(!s || !el) return;
+    const secs = Math.floor((Date.now() - s.startTs) / 1000);
+    el.textContent = Math.floor(secs / 60) + ':' + String(secs % 60).padStart(2, '0');
+}
+
+function blitzRenderCurrent() {
+    const s = blitzSession; if(!s) return;
+    const item = s.items[s.idx]; if(!item) { blitzEnd(); return; }
+    _blitzClearAdvance();
+    const q = $('blitz-qtext');
+    q.textContent = item.question_text;
+    q.classList.remove('blitz-flash'); void q.offsetWidth; q.classList.add('blitz-flash');
+    $('blitz-topic-tag').textContent = item.topic || '';
+    $('blitz-progress-lbl').textContent = (s.idx + 1) + ' · ✓' + s.correct + ' ✗' + s.wrong;
+    $('blitz-reveal').style.display = 'none';
+    const misclick = $('blitz-misclick'); if(misclick) misclick.style.display = 'none';
+    const wrap = $('blitz-options');
+    wrap.innerHTML = '';
+    Object.keys(item.options).sort().forEach((L, i) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'blitz-opt blitz-opt-in';
+        b.style.animationDelay = (0.22 + i * 0.09) + 's';
+        b.innerHTML = '<span class="bl">' + L + '</span>';
+        b.appendChild(document.createTextNode(item.options[L]));
+        b.onclick = () => blitzAnswer(L);
+        wrap.appendChild(b);
+    });
+    _blitzSpeak(item.question_text);
+    _blitzRenderClock();
+}
+
+// History + SRS recording via the SAME primitives as the drill; blitz answers are
+// un-gated (no confidence tap), so conf is stamped 'blitz' rather than guessed.
+function _blitzRecordAttempt(item, picked) {
+    if(!item || item._recorded) return;
+    item._recorded = true;
+    const ok = item._objCorrect === true;
+    const k = drillKey(item);
+    const h = DRILL_HISTORY[k] || { seen: 0, right: 0, wrong: 0, streak: 0, last: 0 };
+    h.seen++;
+    if(ok) { h.right++; h.streak = (h.streak > 0 ? h.streak : 0) + 1; }
+    else { h.wrong++; h.streak = 0; item._nthWrong = h.wrong; }
+    h.last = Date.now(); h.conf = 'blitz'; h.topic = String(item.topic || '');
+    DRILL_HISTORY[k] = h;
+    drillSaveHistory();
+    drillSyncMarkDirty(k);
+    const s = blitzSession; if(!s) return;
+    if(ok) s.correct++;
+    else {
+        s.wrong++;
+        s.flagged.push(item.question_text);
+        if((s.cardsMade || 0) < DRILL_MAX_CARDS_PER_SESSION && drillMakeCardFromFail(item)) s.cardsMade = (s.cardsMade || 0) + 1;
+    }
+    s.perQ.push({ q: String(item.question_text).slice(0, 90), pick: picked, ok: ok, nw: item._nthWrong || 0 });
+}
+
+function blitzAnswer(letter) {
+    const s = blitzSession; if(!s) return;
+    const item = s.items[s.idx];
+    if(!item || item._recorded) return;
+    item._picked = letter;
+    item._objCorrect = (letter === String(item.correct_answer || '').toUpperCase());
+    _blitzRecordAttempt(item, letter);
+    if(typeof haptic === 'function') haptic(item._objCorrect ? 15 : 30);
+    // paint options
+    document.querySelectorAll('#blitz-options .blitz-opt').forEach(b => {
+        const L = b.querySelector('.bl').textContent;
+        b.disabled = true;
+        if(L === item.correct_answer) b.classList.add('correct');
+        else if(L === letter) b.classList.add('wrong-pick');
+        else b.classList.add('dim');
+    });
+    // verdict + meta + explanation
+    const ok = item._objCorrect;
+    const vd = $('blitz-verdict');
+    vd.textContent = ok ? '✓ Correct' : ('✗ Wrong — it’s ' + item.correct_answer + (item._nthWrong > 1 ? ' (✗×' + item._nthWrong + ')' : ''));
+    vd.className = 'rc-verdict ' + (ok ? 'ok' : 'bad');
+    const meta = $('blitz-meta');
+    let chips = '<span class="blitz-chip">asked ' + (item._times || 1) + '× in channel</span>';
+    const votes = item._votes || {};
+    let tot = 0, corr = 0;
+    Object.keys(votes).forEach(L => { tot += votes[L] || 0; if(L === item.correct_answer) corr = votes[L] || 0; });
+    if(tot >= 3) chips += '<span class="blitz-chip">channel: ' + Math.round((corr / tot) * 100) + '% got it (' + tot + ' replies)</span>';
+    if(item._review) chips += '<span class="blitz-chip warn">⚠ course key disputed</span>';
+    if(item._nthWrong > 1) chips += '<span class="blitz-chip warn">repeat wrong</span>';
+    meta.innerHTML = chips;
+    const ex = $('blitz-explanation');
+    ex.textContent = item.explanation || '(no explanation in the channel for this one)';
+    const mis = $('blitz-misclick'); if(mis) mis.style.display = ok ? 'none' : 'inline-block';
+    $('blitz-reveal').style.display = '';
+    _blitzStartAdvance();
+}
+
+function blitzOverrideCorrect() {
+    const s = blitzSession; if(!s) return;
+    const item = s.items[s.idx];
+    if(!item || item._objCorrect === true || !item._recorded) return;
+    const k = drillKey(item);
+    const h = DRILL_HISTORY[k];
+    if(h) { h.wrong = Math.max(0, h.wrong - 1); h.right++; h.streak = 1; h.last = Date.now(); drillSaveHistory(); drillSyncMarkDirty(k); }
+    item._objCorrect = true;
+    s.wrong = Math.max(0, s.wrong - 1); s.correct++;
+    const i = s.flagged.indexOf(item.question_text);
+    if(i > -1) s.flagged.splice(i, 1);
+    const pq = s.perQ[s.perQ.length - 1]; if(pq && pq.q === String(item.question_text).slice(0, 90)) pq.ok = true;
+    const vd = $('blitz-verdict'); vd.textContent = '✓ Counted correct (misclick)'; vd.className = 'rc-verdict ok';
+    const mis = $('blitz-misclick'); if(mis) mis.style.display = 'none';
+}
+
+// --- auto-advance ---
+function _blitzClearAdvance() {
+    if(_blitzAdvTimer) { clearTimeout(_blitzAdvTimer); _blitzAdvTimer = null; }
+    if(_blitzAdvRAF) { cancelAnimationFrame(_blitzAdvRAF); _blitzAdvRAF = null; }
+    _blitzHeld = false;
+    const hold = $('blitz-hold'); if(hold) hold.textContent = '⏸ Hold';
+}
+function _blitzStartAdvance() {
+    _blitzClearAdvance();
+    const track = $('blitz-ring-track');
+    if(_blitzPace <= 0) { if(track) track.style.display = 'none'; return; }   // manual mode
+    if(track) track.style.display = '';
+    _blitzAdvRemain = _blitzPace * 1000;
+    _blitzAdvEndsAt = Date.now() + _blitzAdvRemain;
+    _blitzAdvTimer = setTimeout(blitzAdvance, _blitzAdvRemain);
+    const ring = $('blitz-ring');
+    const tick = () => {
+        if(_blitzHeld || !_blitzAdvTimer) return;
+        const left = Math.max(0, _blitzAdvEndsAt - Date.now());
+        if(ring) ring.style.width = (100 * left / (_blitzPace * 1000)) + '%';
+        if(left > 0) _blitzAdvRAF = requestAnimationFrame(tick);
+    };
+    _blitzAdvRAF = requestAnimationFrame(tick);
+}
+function blitzToggleHold() {
+    if(_blitzPace <= 0) return;
+    const hold = $('blitz-hold');
+    if(!_blitzHeld) {
+        _blitzHeld = true;
+        _blitzAdvRemain = Math.max(0, _blitzAdvEndsAt - Date.now());
+        if(_blitzAdvTimer) { clearTimeout(_blitzAdvTimer); _blitzAdvTimer = null; }
+        if(hold) hold.textContent = '▶ Resume';
+    } else {
+        _blitzHeld = false;
+        _blitzAdvEndsAt = Date.now() + _blitzAdvRemain;
+        _blitzAdvTimer = setTimeout(blitzAdvance, _blitzAdvRemain);
+        if(hold) hold.textContent = '⏸ Hold';
+        const ring = $('blitz-ring');
+        const tick = () => {
+            if(_blitzHeld || !_blitzAdvTimer) return;
+            const left = Math.max(0, _blitzAdvEndsAt - Date.now());
+            if(ring) ring.style.width = (100 * left / (_blitzPace * 1000)) + '%';
+            if(left > 0) _blitzAdvRAF = requestAnimationFrame(tick);
+        };
+        _blitzAdvRAF = requestAnimationFrame(tick);
+    }
+}
+function blitzAdvance() {
+    const s = blitzSession; if(!s) return;
+    _blitzClearAdvance();
+    _blitzSpeechStop();
+    s.idx++;
+    if(s.idx >= s.items.length) blitzEnd();
+    else blitzRenderCurrent();
+}
+
+function blitzEnd() {
+    const s = blitzSession; if(!s) { show('v-setup'); applyTheme(); return; }
+    _blitzClearAdvance();
+    _blitzSpeechStop();
+    if(_blitzClockTimer) { clearInterval(_blitzClockTimer); _blitzClockTimer = null; }
+    const answered = s.correct + s.wrong;
+    if(answered === 0) { blitzSession = null; show('v-setup'); applyTheme(); return; }
+    const rate = Math.round((s.correct / answered) * 100);
+    const now = Date.now();
+    const usedMin = Math.max(1, Math.round((now - s.startTs) / 60000));
+    // Standard session pipeline — appears in history, syncs via mrcs_sessions;
+    // unknown fields fold into .extra exactly like the drill's do.
+    const newSession = {
+        date: new Date().toISOString(), phase: 'REV', qbank: 'PT',
+        totalMin: usedMin, totalQs: answered, usedMin: usedMin,
+        done: answered, score: rate,
+        breaks: 0, breakSecs: 0, breakLog: {},
+        startIso: s.startTs, endIso: now,
+        scratchpad: [], scratchpadTyped: [], errors: { know: 0, retrieval: 0, reasoning: 0 },
+        sessionType: 'blitz',
+        blitzScope: s.scope,
+        blitzRate: rate,
+        blitzAnswered: answered,
+        blitzCardsMade: s.cardsMade || 0,
+        blitzFlagged: s.flagged.slice(0, 50),
+        blitzResults: s.perQ.slice(0, 200)
+    };
+    sessions.push(newSession);
+    if(typeof markSession === 'function') markSession(newSession);
+    persistData(); pushToCloud();
+    _blitzRenderDebrief(s, rate, answered, usedMin);
+    blitzSession = null;
+    if(typeof renderHome === 'function') renderHome();
+}
+
+function _blitzRenderDebrief(s, rate, answered, usedMin) {
+    $('blitz-run').style.display = 'none';
+    const d = $('blitz-debrief');
+    const pace = answered ? Math.round((Date.now() - s.startTs) / 1000 / answered) : 0;
+    const wrongs = s.perQ.filter(r => !r.ok);
+    let html = '<div class="dash-lbl" style="text-align:center;">⚡ BLITZ DEBRIEF</div>' +
+        '<div class="blitz-debrief-card">' +
+        '<div class="row" style="justify-content:space-around; text-align:center; gap:8px; flex-wrap:wrap;">' +
+        '<div><div class="dash-lbl">SCORE</div><div style="font-size:1.4rem; font-weight:800; color:' + (rate >= 70 ? 'var(--ok)' : 'var(--warn, #ffab00)') + ';">' + rate + '%</div></div>' +
+        '<div><div class="dash-lbl">ANSWERED</div><div style="font-size:1.4rem; font-weight:800;">' + answered + '</div></div>' +
+        '<div><div class="dash-lbl">PACE</div><div style="font-size:1.4rem; font-weight:800;">' + pace + 's/Q</div></div>' +
+        '<div><div class="dash-lbl">CARDS MADE</div><div style="font-size:1.4rem; font-weight:800;">' + (s.cardsMade || 0) + '</div></div>' +
+        '</div></div>';
+    if(wrongs.length) {
+        html += '<div class="blitz-debrief-card"><div class="dash-lbl">✗ WRONGS (' + wrongs.length + ')</div>';
+        const byIdx = {};
+        s.items.forEach(it => { byIdx[String(it.question_text).slice(0, 90)] = it; });
+        wrongs.forEach(r => {
+            const it = byIdx[r.q] || {};
+            html += '<details class="blitz-wrong-item"><summary>' + _blitzEsc(r.q) + '…' + (r.nw > 1 ? ' <span style="color:var(--err-red);">✗×' + r.nw + '</span>' : '') + '</summary>' +
+                '<div class="exp"><b>You:</b> ' + _blitzEsc(r.pick || '—') + ' · <b>Correct:</b> ' + _blitzEsc(it.correct_answer || '?') + '<br>' + _blitzEsc(it.explanation || '') + '</div></details>';
+        });
+        html += '</div>';
+    }
+    html += '<div class="row" style="justify-content:center; gap:8px; margin-top:14px;">' +
+        '<button class="btn btn-sm" style="background:var(--accent2); color:#111;" onclick="openBlitz()">⚡ Again</button>' +
+        '<button class="btn btn-sm btn-ghost" onclick="show(\'v-setup\'); applyTheme();">🏠 Home</button></div>';
+    d.innerHTML = html;
+    d.style.display = '';
+}
+function _blitzEsc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
 
 // ===== Step 5: Post-Session Error Debrief =====
 let errDebriefDone = false;        // guard so saveSessionResult only pauses once per session
@@ -17192,7 +17785,7 @@ window.addEventListener('load', function() { setTimeout(renderHero, 400); });
 
 // --- Bottom tab bar: navigation only, synced from _showView, hidden in focus flows.
 const _V126_TAB_FOR_VIEW = { 'v-setup': 'home', 'v-flashcards': 'cards', 'v-history': 'stats', 'v-session-summary': 'stats', 'v-tracker': 'plan', 'v-bank': 'bank', 'v-postop-review': 'bank' };
-const _V126_FOCUS_VIEWS = { 'v-timer': 1, 'v-score': 1, 'v-reclear': 1 };
+const _V126_FOCUS_VIEWS = { 'v-timer': 1, 'v-score': 1, 'v-reclear': 1, 'v-blitz': 1 };   // v127: blitz is a focus view too
 function _tabGo(key) {
     try {
         if(typeof haptic === 'function') haptic(8);
