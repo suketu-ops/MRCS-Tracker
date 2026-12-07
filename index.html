@@ -3,7 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>MRCS QBank Tracker Pro Max — v127.0 (exam 13 Jan 2027)</title>
+<title>MRCS QBank Tracker Pro Max — v127.1 (exam 13 Jan 2027)</title>
+<!-- v127.1 blitz-by-day: pick one quiz day (mrcs_blitz_days), posting order -->
 <!-- v127.0 blitz: Telegram daily-quiz bank rapid-fire mode (read-aloud, auto-advance, drill-history + SRS wired) -->
 <!-- v126 apple design pass -->
 
@@ -2878,7 +2879,9 @@
             <button class="btn btn-sm btn-ghost rc-scope" id="btn-blitz-scope-new" onclick="blitzLoadBank('new')" style="font-size:0.7rem;">🆕 Not in QBank</button>
             <button class="btn btn-sm btn-ghost rc-scope" id="btn-blitz-scope-hot" onclick="blitzLoadBank('hot')" style="font-size:0.7rem;">🔥 Channel favourites</button>
             <button class="btn btn-sm btn-ghost rc-scope" id="btn-blitz-scope-all" onclick="blitzLoadBank('all')" style="font-size:0.7rem;">🌐 All</button>
+            <button class="btn btn-sm btn-ghost rc-scope" id="btn-blitz-scope-day" onclick="blitzToggleDays()" style="font-size:0.7rem;">📅 By day</button>
         </div>
+        <div id="blitz-days" class="row" style="display:none; justify-content:center; gap:6px; flex-wrap:wrap; margin-top:8px; max-height:168px; overflow-y:auto;"></div>
         <div id="blitz-parse-status" style="text-align:center; font-size:0.72rem; margin:12px 0; opacity:0.92; min-height:1.2em;">Pick a scope to load the bank.</div>
         <div class="row" style="justify-content:center; gap:6px; flex-wrap:wrap; margin-bottom:6px;">
             <button class="btn btn-sm btn-ghost" id="btn-blitz-voice" onclick="blitzToggleVoice()" style="font-size:0.7rem;">🔊 Voice on</button>
@@ -8898,12 +8901,95 @@ function _blitzInScope(it, scope) {
 }
 const BLITZ_SCOPE_LABEL = { csc: 'CSC', new: 'not-in-QBank', hot: 'channel favourites', all: 'full Telegram bank' };
 
+// v127.1: Blitz BY DAY. mrcs_blitz_days = one row per UK quiz day, qkeys in the order
+// the channel posted them (rolling window, refreshed by the nightly Telegram pull).
+// Cached in localStorage so a day's quiz still opens offline from the IDB bank.
+let _blitzDays = null;
+try { _blitzDays = JSON.parse(localStorage.getItem('mrcs-blitz-days') || 'null'); } catch(e) { _blitzDays = null; }
+let _blitzDaysOpen = String(_blitzScope).indexOf('day:') === 0;
+
+function _blitzIsDay(scope) { return String(scope || '').indexOf('day:') === 0; }
+function _blitzIsoLocal(d) {
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+function _blitzDayLabel(day) {
+    const now = new Date();
+    const yest = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+    if(day === _blitzIsoLocal(now)) return 'Today';
+    if(day === _blitzIsoLocal(yest)) return 'Yesterday';
+    const d = new Date(day + 'T12:00:00');
+    return isNaN(d) ? day : d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+}
+function _blitzScopeLabel(scope) {
+    if(_blitzIsDay(scope)) return _blitzDayLabel(scope.slice(4)) + ' quiz';
+    return BLITZ_SCOPE_LABEL[scope] || scope;
+}
+async function _blitzFetchDays(timeoutMs) {
+    if(!isSupabaseConfigured()) return null;
+    const ctl = (typeof AbortController === 'function') ? new AbortController() : null;
+    const t = ctl ? setTimeout(() => ctl.abort(), timeoutMs || 2500) : null;
+    try {
+        const res = await fetch(SUPABASE_URL + '/rest/v1/mrcs_blitz_days?select=day,qkeys&order=day.desc', {
+            headers: { 'apikey': SUPABASE_KEY, 'Authorization': 'Bearer ' + SUPABASE_KEY },
+            signal: ctl ? ctl.signal : undefined
+        });
+        if(!res.ok) return null;
+        const rows = await res.json();
+        return Array.isArray(rows) ? rows.filter(r => r && r.day && Array.isArray(r.qkeys)) : null;
+    } catch(e) { return null; }
+    finally { if(t) clearTimeout(t); }
+}
+async function _blitzEnsureDays() {
+    const fresh = await _blitzFetchDays(2500);   // offline/slow keeps the cached index
+    if(fresh && fresh.length) {
+        _blitzDays = fresh;
+        try { localStorage.setItem('mrcs-blitz-days', JSON.stringify(fresh)); } catch(e) {}
+    }
+    return _blitzDays;
+}
+function _blitzRenderDays() {
+    const box = $('blitz-days');
+    if(!box) return;
+    box.style.display = _blitzDaysOpen ? '' : 'none';
+    if(!_blitzDaysOpen) return;
+    if(!_blitzDays || !_blitzDays.length) {
+        box.innerHTML = '<div style="font-size:0.7rem; opacity:0.9;">No quiz days yet — open once online with Supabase configured.</div>';
+        return;
+    }
+    // applyTheme paints .btn-ghost inline at theme time only - borrow its colours for these late chips
+    const ref = $('btn-blitz-scope-all');
+    const tint = ref && ref.style.color ? 'color:' + ref.style.color + '; border-color:' + (ref.style.borderColor || ref.style.color) + ';' : '';
+    box.innerHTML = _blitzDays.map(r => {
+        const n = r.qkeys.length;
+        let done = 0;
+        r.qkeys.forEach(k => { const h = DRILL_HISTORY['tg_' + k]; if(h && h.seen) done++; });
+        const on = _blitzScope === 'day:' + r.day;
+        const tag = done >= n ? ' ✓' : (done ? ' · ' + done + '/' + n : ' · ' + n + ' Qs');
+        return '<button class="btn btn-sm btn-ghost rc-scope blitz-day' + (on && _blitzPool ? ' on' : '') + '" ' +
+            'onclick="blitzLoadBank(\'day:' + r.day + '\')" style="font-size:0.7rem; ' + tint + '">' +
+            _blitzEsc(_blitzDayLabel(r.day)) + tag + '</button>';
+    }).join('');
+}
+async function blitzToggleDays() {
+    _blitzDaysOpen = !_blitzDaysOpen;
+    const box = $('blitz-days');
+    if(_blitzDaysOpen && box) {
+        box.style.display = '';
+        if(!_blitzDays) box.innerHTML = '<div style="font-size:0.7rem; opacity:0.9;">Loading quiz days…</div>';
+    }
+    _blitzRenderDays();
+    _blitzRenderControls();
+    if(_blitzDaysOpen) { await _blitzEnsureDays(); _blitzRenderDays(); }
+}
+
 function openBlitz() {
     show('v-blitz');
     $('blitz-setup').style.display = '';
     $('blitz-run').style.display = 'none';
     $('blitz-debrief').style.display = 'none';
     _blitzRenderControls();
+    _blitzRenderDays();
+    if(_blitzDaysOpen) _blitzEnsureDays().then(_blitzRenderDays);
     blitzLoadBank(_blitzScope);
 }
 
@@ -8912,6 +8998,8 @@ function _blitzRenderControls() {
         const b = $('btn-blitz-scope-' + s);
         if(b) b.classList.toggle('on', s === _blitzScope && !!_blitzPool);
     });
+    const bd = $('btn-blitz-scope-day');
+    if(bd) bd.classList.toggle('on', _blitzDaysOpen || (_blitzIsDay(_blitzScope) && !!_blitzPool));
     const v = $('btn-blitz-voice');
     if(v) v.textContent = _blitzVoiceOn ? '🔊 Voice on' : '🔇 Voice off';
     document.querySelectorAll('.blitz-pace').forEach(b => {
@@ -8937,7 +9025,8 @@ async function blitzLoadBank(scope) {
     const statusEl = $('blitz-parse-status');
     const startBtn = $('btn-blitz-start');
     if(startBtn) startBtn.disabled = true;
-    if(statusEl) statusEl.textContent = 'Loading ' + (BLITZ_SCOPE_LABEL[scope] || scope) + '…';
+    if(!_blitzIsDay(scope) && _blitzDaysOpen) { _blitzDaysOpen = false; _blitzRenderDays(); }
+    if(statusEl) statusEl.textContent = 'Loading ' + _blitzScopeLabel(scope) + '…';
     try {
         let cached = null;
         try {
@@ -8968,7 +9057,24 @@ async function blitzLoadBank(scope) {
             if(statusEl) statusEl.textContent = '⚠️ Blitz bank not reachable — open once online with Supabase configured (⚙ Settings).';
             return;
         }
-        const pool = rows.map(_blitzRowToLegacy).filter(it => !it._partial && _blitzInScope(it, scope));
+        let pool;
+        if(_blitzIsDay(scope)) {
+            const day = scope.slice(4);
+            let rec = (_blitzDays || []).find(r => r.day === day);
+            if(!rec) { await _blitzEnsureDays(); rec = (_blitzDays || []).find(r => r.day === day); }
+            const byKey = {};
+            rows.forEach(r => { byKey[r.qkey] = r; });
+            pool = rec ? rec.qkeys.map(k => byKey[k]).filter(Boolean).map(_blitzRowToLegacy).filter(it => !it._partial) : [];
+            if(!rec) {
+                if(statusEl) statusEl.textContent = '⚠️ ' + _blitzDayLabel(day) + ' is not in the day index any more — pick another day.';
+                _blitzPool = null;
+                _blitzRenderControls();
+                _blitzRenderDays();
+                return;
+            }
+        } else {
+            pool = rows.map(_blitzRowToLegacy).filter(it => !it._partial && _blitzInScope(it, scope));
+        }
         _blitzPool = pool;
         try { await drillHistoryPull(2500); } catch(e) {}
         let unseen = 0, weak = 0, solid = 0;
@@ -8980,12 +9086,13 @@ async function blitzLoadBank(scope) {
         });
         const pct = pool.length ? Math.round((solid / pool.length) * 100) : 0;
         if(statusEl) {
-            statusEl.innerHTML = '✓ <b>' + pool.length + '</b> in scope (' + (BLITZ_SCOPE_LABEL[scope] || scope) + ') — ' +
+            statusEl.innerHTML = '✓ <b>' + pool.length + '</b> in scope (' + _blitzScopeLabel(scope) + ') — ' +
                 '<b style="color:var(--ok);">' + solid + ' cleared (' + pct + '%)</b> · ' + weak + ' to re-clear · ' + unseen + ' unseen.' +
                 '<div style="height:6px;border:1px solid var(--stroke);border-radius:4px;margin-top:6px;overflow:hidden;"><div style="height:100%;width:' + pct + '%;background:var(--ok);"></div></div>';
         }
         if(startBtn) startBtn.disabled = pool.length === 0;
         _blitzRenderControls();
+        _blitzRenderDays();
     } catch(err) {
         if(statusEl) statusEl.textContent = '⚠️ Could not load Blitz bank: ' + (err && err.message ? err.message : 'unknown');
     }
@@ -9027,7 +9134,8 @@ function startBlitzSession() {
     if(_blitzVoiceOn && ('speechSynthesis' in window)) {
         try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch(e) {}
     }
-    const items = drillOrderQueue(_blitzPool).map(it => Object.assign({}, it));   // fresh copies: _recorded etc. per session
+    const ordered = _blitzIsDay(_blitzScope) ? _blitzPool.slice() : drillOrderQueue(_blitzPool);   // v127.1: day = posting order
+    const items = ordered.map(it => Object.assign({}, it));   // fresh copies: _recorded etc. per session
     blitzSession = { items: items, idx: 0, correct: 0, wrong: 0, flagged: [], cardsMade: 0, perQ: [], startTs: Date.now(), scope: _blitzScope };
     $('blitz-setup').style.display = 'none';
     $('blitz-debrief').style.display = 'none';
