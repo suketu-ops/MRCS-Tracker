@@ -3,8 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>MRCS QBank Tracker Pro Max — v127.1 (exam 13 Jan 2027)</title>
-<!-- v127.1 blitz-by-day: pick one quiz day (mrcs_blitz_days), posting order -->
+<title>MRCS QBank Tracker Pro Max — v128.0 (exam 13 Jan 2027)</title>
+<!-- v128.0 recall papers: year-wise exam-recall banks as Drill scopes -->
 <!-- v127.0 blitz: Telegram daily-quiz bank rapid-fire mode (read-aloud, auto-advance, drill-history + SRS wired) -->
 <!-- v126 apple design pass -->
 
@@ -1817,6 +1817,11 @@
             <button class="btn btn-sm btn-ghost rc-scope" id="btn-reclear-bank-trauma" style="font-size:0.7rem;" onclick="reclearLoadFromBank('trauma')">🚑 Trauma</button>
             <button class="btn btn-sm btn-ghost rc-scope" id="btn-reclear-bank-mine" style="font-size:0.7rem;" onclick="reclearLoadFromBank('mine')">💥 My QBank fails</button>
             <button class="btn btn-sm btn-ghost rc-scope" id="btn-reclear-bank-all" style="font-size:0.7rem;" onclick="reclearLoadFromBank('all')">🌐 All</button>
+        </div>
+        <!-- v128: year-wise exam-recall papers as drill scopes (chips built from the recall bank) -->
+        <div class="dash-lbl" style="margin-top:14px; margin-bottom:6px; font-size:0.65rem; opacity:0.85;">— OR DRILL A PAST PAPER (EXAM RECALLS) —</div>
+        <div class="row" id="reclear-recall-chips" style="justify-content:center; gap:6px; flex-wrap:wrap;">
+            <span style="font-size:0.68rem; opacity:0.85;">Loading recall papers…</span>
         </div>
         <div class="dash-lbl" style="margin-top:14px; margin-bottom:2px; font-size:0.65rem; opacity:0.8;">NARROW TO A TOPIC (optional)</div>
         <div id="reclear-topic-filter"></div>
@@ -8246,6 +8251,7 @@ function openReclearWizard() {
         $('reclear-parse-status').textContent = '';
         $('btn-reclear-start').disabled = true;
     }
+    try { _recallRenderChips(); } catch(e) {}   // v128: async; fills the past-paper row
     $('reclear-wizard').classList.add('active');
 }
 function closeReclearWizard() { $('reclear-wizard').classList.remove('active'); }
@@ -8342,6 +8348,7 @@ async function _reclearFetchFromCloud(scope) {
 }
 
 async function reclearLoadFromBank(scope) {
+    if(typeof scope === 'string' && scope.indexOf('recall:') === 0) return _reclearLoadRecall(scope.slice(7));   // v128
     _reclearLastScope = scope;   // v123: the post-op review labels the session with its scope
     const file = scope === 'csc' ? 'data/questions_csc.json' : 'data/questions_full.json';
     const statusEl = $('reclear-parse-status');
@@ -9380,6 +9387,170 @@ function _blitzRenderDebrief(s, rate, answered, usedMin) {
 }
 function _blitzEsc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+// ===== v128: RECALL PAPERS — year-wise exam-recall banks as Drill scopes =====
+// Rows live in Supabase mrcs_recall_questions (read-only anon; private course
+// content, never bundled in this repo) and are cached in their own IndexedDB
+// store, refreshed by the same HEAD count probe Blitz uses. A sitting becomes
+// the drill scope 'recall:<sitting_key>' and then runs through the normal drill
+// (timer, confidence gate, objective grading, history sync, SRS, post-op).
+const RECALL_IDB_NAME = 'mrcs-recall-bank';
+let _recallRowsMem = null;
+
+function _recallIdbOpen() {
+    return new Promise((resolve, reject) => {
+        const req = indexedDB.open(RECALL_IDB_NAME, 1);
+        req.onupgradeneeded = () => {
+            const db = req.result;
+            if(!db.objectStoreNames.contains('questions')) db.createObjectStore('questions', {keyPath:'qkey'});
+            if(!db.objectStoreNames.contains('meta')) db.createObjectStore('meta', {keyPath:'key'});
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+    });
+}
+function _recallIdbGetAll(db) {
+    return new Promise((resolve, reject) => {
+        const req = db.transaction('questions', 'readonly').objectStore('questions').getAll();
+        req.onsuccess = () => resolve(req.result || []);
+        req.onerror = () => reject(req.error);
+    });
+}
+function _recallIdbReplaceAll(db, rows) {
+    return new Promise((resolve, reject) => {
+        const tx = db.transaction(['questions', 'meta'], 'readwrite');
+        tx.objectStore('questions').clear();
+        rows.forEach(r => tx.objectStore('questions').put(r));
+        tx.objectStore('meta').put({key:'fetchedAt', value: Date.now()});
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+    });
+}
+async function _recallCloudCount(timeoutMs) {
+    if(!isSupabaseConfigured()) return null;
+    const ctl = (typeof AbortController === 'function') ? new AbortController() : null;
+    const t = ctl ? setTimeout(() => ctl.abort(), timeoutMs || 2500) : null;
+    try {
+        const res = await fetch(SUPABASE_URL + '/rest/v1/mrcs_recall_questions?select=qkey', {
+            method: 'HEAD',
+            headers: { 'apikey': SUPABASE_KEY, 'Authorization': 'Bearer ' + SUPABASE_KEY, 'Prefer': 'count=exact', 'Range': '0-0' },
+            signal: ctl ? ctl.signal : undefined
+        });
+        const m = String(res.headers.get('content-range') || '').match(/\/(\d+)\s*$/);
+        return m ? parseInt(m[1], 10) : null;
+    } catch(e) { return null; }
+    finally { if(t) clearTimeout(t); }
+}
+async function _recallFetchFromCloud() {
+    if(!isSupabaseConfigured()) return null;
+    const PAGE = 1000, out = [];
+    try {
+        for(let offset = 0; ; offset += PAGE) {
+            const res = await fetch(SUPABASE_URL + '/rest/v1/mrcs_recall_questions?select=*', {
+                headers: { 'apikey': SUPABASE_KEY, 'Authorization': 'Bearer ' + SUPABASE_KEY, 'Range': offset + '-' + (offset + PAGE - 1) }
+            });
+            if(!res.ok && res.status !== 206) throw new Error('HTTP ' + res.status);
+            const page = await res.json();
+            if(!Array.isArray(page)) throw new Error('bad data');
+            out.push(...page);
+            if(page.length < PAGE) break;
+        }
+        return out;
+    } catch(e) { console.warn('[recall] cloud fetch failed:', e); return null; }
+}
+async function _recallLoadAll() {
+    if(_recallRowsMem) return _recallRowsMem;
+    let cached = null;
+    try { const got = await _recallIdbGetAll(await _recallIdbOpen()); if(got.length) cached = got; }
+    catch(e) { console.warn('[recall] IndexedDB read failed:', e); }
+    let rows = cached;
+    if(cached) {
+        const n = await _recallCloudCount(2500);
+        if(n !== null && n !== cached.length) rows = null;
+    }
+    if(!rows) {
+        const fresh = await _recallFetchFromCloud();
+        if(fresh && fresh.length) {
+            rows = fresh;
+            try { await _recallIdbReplaceAll(await _recallIdbOpen(), fresh); } catch(e) { console.warn('[recall] IndexedDB write failed:', e); }
+        } else {
+            rows = cached;
+        }
+    }
+    _recallRowsMem = (rows && rows.length) ? rows : null;
+    return _recallRowsMem;
+}
+function _recallRowToLegacy(row) {
+    const optsObj = {};
+    (row.options || []).forEach(o => { optsObj[o.letter] = o.text; });
+    return {
+        question_text: row.stem, options: optsObj, correct_answer: row.correct_letter,
+        explanation: row.explanation || '', topic: 'Recall ' + (row.sitting || ''),
+        qhash: 'rc_' + row.qkey, source: 'recall', _isCsc: false
+    };
+}
+async function _recallRenderChips() {
+    const wrap = $('reclear-recall-chips');
+    if(!wrap) return;
+    const rows = await _recallLoadAll();
+    if(!rows) {
+        wrap.innerHTML = '<span style="font-size:0.68rem; opacity:0.85;">Past papers load from the cloud — open once online with Supabase configured (⚙ Settings).</span>';
+        return;
+    }
+    const by = {};
+    rows.forEach(r => {
+        const k = r.sitting_key;
+        if(!by[k]) by[k] = { key: k, label: r.sitting || k, year: r.year || 0, month: r.month || 0, n: 0 };
+        by[k].n++;
+    });
+    const list = Object.values(by).sort((a, b) => (b.year - a.year) || (b.month - a.month) || a.label.localeCompare(b.label));
+    wrap.innerHTML = '';
+    list.forEach(s => {
+        DRILL_SCOPE_LABEL['recall:' + s.key] = 'Recall ' + s.label;
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'btn btn-sm btn-ghost rc-scope';
+        b.id = 'btn-reclear-bank-recall:' + s.key;   // matches the v126 loaded-scope marker
+        b.style.fontSize = '0.7rem';
+        b.textContent = '📅 ' + s.label + ' · ' + s.n;
+        b.onclick = () => reclearLoadFromBank('recall:' + s.key);
+        wrap.appendChild(b);
+    });
+}
+async function _reclearLoadRecall(key) {
+    _reclearLastScope = 'recall:' + key;
+    const statusEl = $('reclear-parse-status');
+    const startBtn = $('btn-reclear-start');
+    if(startBtn) startBtn.disabled = true;
+    if(statusEl) statusEl.textContent = 'Loading recall paper…';
+    try {
+        const rows = await _recallLoadAll();
+        if(!rows) {
+            if(statusEl) statusEl.textContent = '⚠️ Recall papers not reachable — open once online with Supabase configured (⚙ Settings).';
+            return;
+        }
+        const pool = rows.filter(r => r.sitting_key === key).map(_recallRowToLegacy);
+        try { await drillHistoryPull(2500); } catch(e) {}
+        const arr = drillOrderQueue(pool);
+        RECLEAR_QUEUE = arr;          // in-memory only, like the bank scopes
+        _reclearBankMode = true;
+        const label = DRILL_SCOPE_LABEL['recall:' + key] || ('Recall ' + key);
+        if(statusEl) {
+            if(!arr.length) {
+                statusEl.textContent = '⚠️ No questions in ' + label;
+            } else {
+                const st = drillScopeStats(arr);
+                const pct = Math.round((st.solid / arr.length) * 100);
+                statusEl.innerHTML = '✓ <b>' + arr.length + '</b> ' + label + ' — <b style="color:var(--ok);">' + st.solid + ' cleared (' + pct + '%)</b> · ' +
+                    st.weak + ' to re-clear · ' + st.unseen + ' untouched.' +
+                    '<div style="height:6px;border:1px solid var(--stroke);border-radius:4px;margin-top:6px;overflow:hidden;"><div style="height:100%;width:' + pct + '%;background:var(--ok);"></div></div>';
+            }
+        }
+        if(startBtn) startBtn.disabled = arr.length === 0;
+    } catch(err) {
+        if(statusEl) statusEl.textContent = '⚠️ Could not load recall paper: ' + (err && err.message ? err.message : 'unknown');
+    }
 }
 
 // ===== Step 5: Post-Session Error Debrief =====
