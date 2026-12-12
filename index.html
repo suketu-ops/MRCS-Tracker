@@ -3,8 +3,9 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>MRCS QBank Tracker Pro Max — v128.0 (exam 13 Jan 2027)</title>
+<title>MRCS QBank Tracker Pro Max — v128.1 (exam 13 Jan 2027)</title>
 <!-- v128.0 recall papers: year-wise exam-recall banks as Drill scopes -->
+<!-- v128.1 blitz voice: ranked natural voices + picker/speed, sentence-chunked speech, answer read-back -->
 <!-- v127.0 blitz: Telegram daily-quiz bank rapid-fire mode (read-aloud, auto-advance, drill-history + SRS wired) -->
 <!-- v126 apple design pass -->
 
@@ -2895,7 +2896,13 @@
             <button class="btn btn-sm btn-ghost blitz-pace" data-pace="8" onclick="blitzSetPace(8)" style="font-size:0.7rem;">8s</button>
             <button class="btn btn-sm btn-ghost blitz-pace" data-pace="0" onclick="blitzSetPace(0)" style="font-size:0.7rem;">✋ Manual</button>
         </div>
-        <div style="text-align:center; font-size:0.62rem; opacity:0.82; margin-bottom:12px;">Pace = how long the answer stays up before the next question.</div>
+        <div class="row" style="justify-content:center; gap:6px; flex-wrap:wrap; margin-bottom:6px;">
+            <select id="blitz-voice-sel" onchange="blitzSetVoice(this.value)" aria-label="Blitz voice" style="max-width:210px; min-height:32px; font-size:0.7rem; background:transparent; color:inherit; border:1px solid rgba(255,255,255,0.25); border-radius:8px; padding:4px 8px;"></select>
+            <button class="btn btn-sm btn-ghost" id="btn-blitz-rate" onclick="blitzCycleRate()" style="font-size:0.7rem;">Speed 1×</button>
+            <button class="btn btn-sm btn-ghost" id="btn-blitz-readback" onclick="blitzCycleReadback()" style="font-size:0.7rem;">🗣 Reads answer</button>
+            <button class="btn btn-sm btn-ghost" onclick="blitzTestVoice()" style="font-size:0.7rem;">▶ Test</button>
+        </div>
+        <div style="text-align:center; font-size:0.62rem; opacity:0.82; margin-bottom:12px;">Pace = how long the answer stays up before the next question (counts from when the read-back finishes).</div>
         <div class="row" style="justify-content:center; gap:8px;">
             <button class="btn btn-sm" id="btn-blitz-start" style="background:var(--accent2); color:#111;" onclick="startBlitzSession()" disabled>Start Blitz</button>
             <button class="btn btn-sm btn-ghost" onclick="show('v-setup')">← Back</button>
@@ -9009,6 +9016,7 @@ function _blitzRenderControls() {
     if(bd) bd.classList.toggle('on', _blitzDaysOpen || (_blitzIsDay(_blitzScope) && !!_blitzPool));
     const v = $('btn-blitz-voice');
     if(v) v.textContent = _blitzVoiceOn ? '🔊 Voice on' : '🔇 Voice off';
+    _blitzRenderVoiceControls();
     document.querySelectorAll('.blitz-pace').forEach(b => {
         b.classList.toggle('on', parseInt(b.dataset.pace, 10) === _blitzPace);
     });
@@ -9105,33 +9113,178 @@ async function blitzLoadBank(scope) {
     }
 }
 
-// --- speech ---
+// --- speech (v128.1) ---
+// Ranks every installed voice so the best natural-sounding British one wins
+// (iOS Premium/Enhanced downloads, Edge "Natural", Chrome "Google UK English"),
+// skips the novelty/robot voices, lets the user pick + set speed, and splits
+// text into sentence chunks (Chrome/iOS silently cut long single utterances).
+let _blitzVoiceName = localStorage.getItem('mrcs-blitz-voice-name') || '';
+let _blitzRate = (function(){ const r = parseFloat(localStorage.getItem('mrcs-blitz-rate') || '1'); return (isNaN(r) || r < 0.5 || r > 2) ? 1 : r; })();
+let _blitzReadback = localStorage.getItem('mrcs-blitz-readback') || 'answer';   // answer | why | off
+let _blitzSpeakGen = 0;
+let _blitzAwaitSpeech = false;   // answer read-back playing; auto-advance countdown waits for it
+const BLITZ_RATES = [0.9, 1, 1.1, 1.25, 1.4];
+const _BLITZ_NOVELTY = /albert|bad news|bahh|bells|boing|bubbles|cellos|good news|jester|organ|superstar|trinoids|whisper|wobble|zarvox|\bfred\b|junior|ralph|kathy|eddy|\bflo\b|grandma|grandpa|\breed\b|rocko|sandy|shelley/i;
+
+function _blitzVoiceScore(v) {
+    const lang = String(v.lang || ''), name = String(v.name || ''), id = name + ' ' + String(v.voiceURI || '');
+    let sc;
+    if(/en[-_]GB/i.test(lang)) sc = 40;
+    else if(/en[-_](IE|AU|NZ)/i.test(lang)) sc = 25;
+    else if(/^en/i.test(lang)) sc = 15;
+    else return -1;
+    if(_BLITZ_NOVELTY.test(name)) return -1;
+    if(/premium/i.test(id)) sc += 60;
+    else if(/enhanced/i.test(id)) sc += 50;
+    if(/natural|neural/i.test(id)) sc += 55;
+    if(/siri/i.test(id)) sc += 45;
+    if(/google/i.test(id)) sc += 35;
+    if(/daniel|serena|kate|arthur|martha|stephanie|sonia|libby|ryan|oliver|jamie|maisie|thomas/i.test(name)) sc += 10;
+    if(v.localService === false) sc += 3;
+    return sc;
+}
+function _blitzVoiceList() {
+    if(!('speechSynthesis' in window)) return [];
+    return (speechSynthesis.getVoices() || [])
+        .map(v => ({ v: v, sc: _blitzVoiceScore(v) }))
+        .filter(o => o.sc >= 0)
+        .sort((a, b) => b.sc - a.sc || String(a.v.name).localeCompare(String(b.v.name)))
+        .map(o => o.v);
+}
 function _blitzPickVoice() {
     if(_blitzVoice) return _blitzVoice;
     if(!('speechSynthesis' in window)) return null;
-    const vs = speechSynthesis.getVoices() || [];
-    _blitzVoice =
-        vs.find(v => /en[-_]GB/i.test(v.lang) && /daniel|serena|kate|arthur|martha|stephanie/i.test(v.name)) ||
-        vs.find(v => /en[-_]GB/i.test(v.lang)) ||
-        vs.find(v => /^en/i.test(v.lang)) || null;
+    if(_blitzVoiceName) {
+        const m = (speechSynthesis.getVoices() || []).find(v => v.name === _blitzVoiceName);
+        if(m) return (_blitzVoice = m);
+    }
+    _blitzVoice = _blitzVoiceList()[0] || null;
     return _blitzVoice;
 }
 if('speechSynthesis' in window) {
-    try { speechSynthesis.addEventListener('voiceschanged', () => { _blitzVoice = null; }); } catch(e) {}
+    try { speechSynthesis.addEventListener('voiceschanged', () => { _blitzVoice = null; _blitzRenderVoiceControls(); }); } catch(e) {}
 }
-function _blitzSpeak(text) {
-    if(!_blitzVoiceOn || !('speechSynthesis' in window) || !text) return;
+
+// Make clinical text read naturally aloud.
+function _blitzSpeechText(t) {
+    let x = String(t || '');
+    x = x.replace(/https?:\/\/\S+/g, ' ')
+         .replace(/[*_#`>|~]+/g, ' ')
+         .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu, ' ')
+         .replace(/\r?\n+/g, '. ');
+    const subs = [
+        [/\be\.g\.?(?=\s|,|$)/gi, 'for example'], [/\bi\.e\.?(?=\s|,|$)/gi, 'that is'],
+        [/\bvs\.?(?=\s)/gi, 'versus'], [/\bapprox\.?(?=\s)/gi, 'approximately'],
+        [/\bw\/o\b/gi, 'without'], [/\bw\/(?=\s)/gi, 'with'],
+        [/(\d)\s*y\/?o\b/gi, '$1 year old'], [/(\d)\s*yrs?\b/gi, '$1 years'],
+        [/(\d{2,3})\/(\d{2,3})(?=\s*mm)/g, '$1 over $2'], [/mm\s?Hg\b/gi, ' millimetres of mercury'], [/cm\s?H2O\b/gi, ' centimetres of water'],
+        [/mmol\/L\b/gi, ' millimoles per litre'], [/[µμ]mol\/L\b/gi, ' micromoles per litre'], [/[µμ]g\b/g, ' micrograms'],
+        [/g\/dL\b/gi, ' grams per decilitre'], [/g\/L\b/g, ' grams per litre'], [/mL\/hr?\b/gi, ' millilitres per hour'],
+        [/mL\/kg\b/gi, ' millilitres per kilo'], [/mg\/kg\b/gi, ' milligrams per kilo'],
+        [/\s?[x×]\s?10\^?\s?9\s?\/\s?L\b/gi, ' times ten to the nine per litre'],
+        [/\s?[x×]\s?10\^?\s?12\s?\/\s?L\b/gi, ' times ten to the twelve per litre'],
+        [/°\s?C\b/g, ' degrees'], [/\bbpm\b/gi, 'beats per minute'],
+        [/\bIU\b/g, 'units'], [/(\d)\s?hrs?\b/g, '$1 hours'], [/(\d)\s?mins?\b/g, '$1 minutes'],
+        [/→|->/g, ', leading to, '], [/↑/g, ' raised '], [/↓/g, ' reduced '],
+        [/≥|>=/g, ' at least '], [/≤|<=/g, ' at most '], [/\s>\s?(?=\d)/g, ' more than '], [/\s<\s?(?=\d)/g, ' less than '],
+        [/(\d)\s?-\s?(\d)/g, '$1 to $2'], [/\s\/\s/g, ' or '], [/&/g, ' and '], [/\s=\s?/g, ' means '], [/\s{2,}/g, ' '], [/\s+([,.?!])/g, '$1']
+    ];
+    subs.forEach(([re, to]) => { x = x.replace(re, to); });
+    return x.replace(/\.\s*\./g, '.').trim();
+}
+function _blitzChunks(text) {
+    const parts = String(text).match(/[^.!?;]+[.!?;]*\s*/g) || [String(text)];
+    const out = []; let cur = '';
+    parts.forEach(p => {
+        if((cur + p).length > 200 && cur) { out.push(cur.trim()); cur = ''; }
+        if(p.length > 200) {   // very long clause: split on commas, then hard-wrap
+            p.split(/,\s*/).map((q, i, a) => i < a.length - 1 ? q + ',' : q).forEach(q => {
+                while(q.length > 200) { out.push(q.slice(0, 200)); q = q.slice(200); }
+                if((cur + q).length > 200 && cur) { out.push(cur.trim()); cur = ''; }
+                cur += q + ' ';
+            });
+        } else cur += p;
+    });
+    if(cur.trim()) out.push(cur.trim());
+    return out.filter(c => /[a-z0-9]/i.test(c)).slice(0, 14);
+}
+// onDone fires once when the last chunk ends (or a safety timer elapses);
+// never fires if the speech was superseded or stopped.
+function _blitzSpeak(text, onDone) {
+    const gen = ++_blitzSpeakGen;
+    let fired = false;
+    const done = () => { if(fired || gen !== _blitzSpeakGen) return; fired = true; if(onDone) onDone(); };
+    if(!_blitzVoiceOn || !('speechSynthesis' in window) || !text) { done(); return; }
     try {
         speechSynthesis.cancel();
-        const u = new SpeechSynthesisUtterance(String(text).slice(0, 560));
+        const chunks = _blitzChunks(_blitzSpeechText(text));
+        if(!chunks.length) { done(); return; }
         const v = _blitzPickVoice();
-        if(v) u.voice = v;
-        u.rate = 1.06;
-        speechSynthesis.speak(u);
-    } catch(e) {}
+        chunks.forEach((c, i) => {
+            const u = new SpeechSynthesisUtterance(c);
+            if(v) { u.voice = v; u.lang = v.lang; } else u.lang = 'en-GB';
+            u.rate = _blitzRate;
+            u.pitch = 1;
+            if(i === chunks.length - 1) { u.onend = done; u.onerror = done; }
+            speechSynthesis.speak(u);
+        });
+        // some engines drop onend (iOS backgrounding, Chrome network voices)
+        setTimeout(done, Math.round(chunks.join(' ').length * 80 / _blitzRate) + 2500);
+    } catch(e) { done(); }
 }
 function _blitzSpeechStop() {
+    _blitzSpeakGen++;
     if('speechSynthesis' in window) { try { speechSynthesis.cancel(); } catch(e) {} }
+}
+function _blitzReadbackText(item, ok) {
+    const L = String(item.correct_answer || '').toUpperCase();
+    const ans = String((item.options || {})[L] || L).trim();
+    let t = (ok ? 'Correct. ' : 'No. It’s ') + ans + '.';
+    if(_blitzReadback === 'why' && item.explanation) t += ' ' + String(item.explanation).slice(0, 1400);
+    return t;
+}
+
+// --- voice controls ---
+function _blitzRenderVoiceControls() {
+    const sel = $('blitz-voice-sel');
+    if(sel) {
+        const list = _blitzVoiceList();
+        const best = list[0];
+        const html = ['<option value="">Auto' + (best ? ' — ' + best.name.replace(/[<>&"]/g, '') : ' voice') + '</option>']
+            .concat(list.map(v => {
+                const n = String(v.name).replace(/[<>&"]/g, '');
+                return '<option value="' + n + '">' + n + ' (' + String(v.lang).replace(/[<>&"]/g, '') + ')</option>';
+            })).join('');
+        if(sel.innerHTML !== html) sel.innerHTML = html;
+        sel.value = list.some(v => v.name === _blitzVoiceName) ? _blitzVoiceName : '';
+        sel.disabled = !_blitzVoiceOn || !list.length;
+    }
+    const r = $('btn-blitz-rate');
+    if(r) r.textContent = 'Speed ' + _blitzRate + '×';
+    const rb = $('btn-blitz-readback');
+    if(rb) rb.textContent = _blitzReadback === 'why' ? '🗣 Reads answer + why' : (_blitzReadback === 'off' ? '🗣 Read-back off' : '🗣 Reads answer');
+}
+function blitzSetVoice(name) {
+    _blitzVoiceName = name || '';
+    localStorage.setItem('mrcs-blitz-voice-name', _blitzVoiceName);
+    _blitzVoice = null;
+    blitzTestVoice();
+}
+function blitzCycleRate() {
+    const i = BLITZ_RATES.indexOf(_blitzRate);
+    _blitzRate = BLITZ_RATES[(i + 1) % BLITZ_RATES.length];
+    localStorage.setItem('mrcs-blitz-rate', String(_blitzRate));
+    _blitzRenderVoiceControls();
+    blitzTestVoice();
+}
+function blitzCycleReadback() {
+    _blitzReadback = _blitzReadback === 'answer' ? 'why' : (_blitzReadback === 'why' ? 'off' : 'answer');
+    localStorage.setItem('mrcs-blitz-readback', _blitzReadback);
+    _blitzRenderVoiceControls();
+}
+function blitzTestVoice() {
+    if(!_blitzVoiceOn) return;
+    _blitzSpeak('A 68 year old man is hypotensive at 85/50 mmHg, day 1 after a laparotomy. The answer: hypovolaemic shock.');
 }
 
 // --- session flow ---
@@ -9245,7 +9398,22 @@ function blitzAnswer(letter) {
     ex.textContent = item.explanation || '(no explanation in the channel for this one)';
     const mis = $('blitz-misclick'); if(mis) mis.style.display = ok ? 'none' : 'inline-block';
     $('blitz-reveal').style.display = '';
-    _blitzStartAdvance();
+    // v128.1: read the answer back; the auto-advance countdown starts when it finishes
+    if(_blitzVoiceOn && _blitzReadback !== 'off' && ('speechSynthesis' in window)) {
+        _blitzClearAdvance();
+        _blitzAwaitSpeech = true;
+        const track = $('blitz-ring-track'), ring = $('blitz-ring');
+        if(track) track.style.display = _blitzPace > 0 ? '' : 'none';
+        if(ring) ring.style.width = '100%';
+        _blitzSpeak(_blitzReadbackText(item, ok), () => {
+            if(!blitzSession || blitzSession.items[blitzSession.idx] !== item) return;
+            _blitzAwaitSpeech = false;
+            if(_blitzHeld) { _blitzAdvRemain = _blitzPace * 1000; _blitzAdvEndsAt = Date.now() + _blitzAdvRemain; return; }
+            _blitzStartAdvance();
+        });
+    } else {
+        _blitzStartAdvance();
+    }
 }
 
 function blitzOverrideCorrect() {
@@ -9269,6 +9437,7 @@ function _blitzClearAdvance() {
     if(_blitzAdvTimer) { clearTimeout(_blitzAdvTimer); _blitzAdvTimer = null; }
     if(_blitzAdvRAF) { cancelAnimationFrame(_blitzAdvRAF); _blitzAdvRAF = null; }
     _blitzHeld = false;
+    _blitzAwaitSpeech = false;
     const hold = $('blitz-hold'); if(hold) hold.textContent = '⏸ Hold';
 }
 function _blitzStartAdvance() {
@@ -9291,6 +9460,11 @@ function _blitzStartAdvance() {
 function blitzToggleHold() {
     if(_blitzPace <= 0) return;
     const hold = $('blitz-hold');
+    if(_blitzAwaitSpeech) {   // v128.1: countdown not started yet (read-back playing) — just arm/disarm
+        _blitzHeld = !_blitzHeld;
+        if(hold) hold.textContent = _blitzHeld ? '▶ Resume' : '⏸ Hold';
+        return;
+    }
     if(!_blitzHeld) {
         _blitzHeld = true;
         _blitzAdvRemain = Math.max(0, _blitzAdvEndsAt - Date.now());
