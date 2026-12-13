@@ -3,10 +3,11 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>MRCS QBank Tracker Pro Max — v128.2 (exam 13 Jan 2027)</title>
+<title>MRCS QBank Tracker Pro Max — v128.3 (exam 13 Jan 2027)</title>
 <!-- v128.0 recall papers: year-wise exam-recall banks as Drill scopes -->
 <!-- v128.1 blitz voice: ranked natural voices + picker/speed, sentence-chunked speech, answer read-back -->
 <!-- v128.2 blitz undone-only: runs skip questions already answered (toggle) + setup screen redesign -->
+<!-- v128.3 blitz reads the options aloud after the stem (switch) -->
 <!-- v127.0 blitz: Telegram daily-quiz bank rapid-fire mode (read-aloud, auto-advance, drill-history + SRS wired) -->
 <!-- v126 apple design pass -->
 
@@ -2907,6 +2908,10 @@
             <div class="bz-row">
                 <span>Read aloud</span>
                 <button type="button" class="bz-sw" id="btn-blitz-voice" role="switch" aria-checked="true" aria-label="Read aloud" onclick="blitzToggleVoice()"></button>
+            </div>
+            <div class="bz-row">
+                <span>Read the options too</span>
+                <button type="button" class="bz-sw" id="btn-blitz-readopts" role="switch" aria-checked="true" aria-label="Read the options too" onclick="blitzToggleReadOpts()"></button>
             </div>
             <div class="bz-field">
                 <div class="bz-lbl">Voice</div>
@@ -9268,7 +9273,7 @@ function _blitzSpeechText(t) {
         [/(\d)\s?-\s?(\d)/g, '$1 to $2'], [/\s\/\s/g, ' or '], [/&/g, ' and '], [/\s=\s?/g, ' means '], [/\s{2,}/g, ' '], [/\s+([,.?!])/g, '$1']
     ];
     subs.forEach(([re, to]) => { x = x.replace(re, to); });
-    return x.replace(/\.\s*\./g, '.').trim();
+    return x.replace(/\.\s*\./g, '.').replace(/([?!:])\s*\./g, '$1').trim();
 }
 function _blitzChunks(text) {
     const parts = String(text).match(/[^.!?;]+[.!?;]*\s*/g) || [String(text)];
@@ -9284,7 +9289,7 @@ function _blitzChunks(text) {
         } else cur += p;
     });
     if(cur.trim()) out.push(cur.trim());
-    return out.filter(c => /[a-z0-9]/i.test(c)).slice(0, 14);
+    return out.filter(c => /[a-z0-9]/i.test(c)).slice(0, 24);
 }
 // onDone fires once when the last chunk ends (or a safety timer elapses);
 // never fires if the speech was superseded or stopped.
@@ -9314,6 +9319,23 @@ function _blitzSpeechStop() {
     _blitzSpeakGen++;
     if('speechSynthesis' in window) { try { speechSynthesis.cancel(); } catch(e) {} }
 }
+// v128.3: question + options as spoken text ("A. Sepsis. B. Hypovolaemia. ...")
+var _blitzReadOpts = localStorage.getItem('mrcs-blitz-readopts') !== '0';
+function _blitzQuestionSpeech(item) {
+    let t = String(item.question_text || '');
+    if(_blitzReadOpts && item.options) {
+        Object.keys(item.options).sort().forEach(L => {
+            const o = String(item.options[L] || '').trim();
+            if(o) t += '\n' + L + '. ' + o + (/[.!?]$/.test(o) ? '' : '.');
+        });
+    }
+    return t;
+}
+function blitzToggleReadOpts() {
+    _blitzReadOpts = !_blitzReadOpts;
+    localStorage.setItem('mrcs-blitz-readopts', _blitzReadOpts ? '1' : '0');
+    _blitzRenderVoiceControls();
+}
 function _blitzReadbackText(item, ok) {
     const L = String(item.correct_answer || '').toUpperCase();
     const ans = String((item.options || {})[L] || L).trim();
@@ -9337,6 +9359,8 @@ function _blitzRenderVoiceControls() {
         sel.value = list.some(v => v.name === _blitzVoiceName) ? _blitzVoiceName : '';
         sel.disabled = !_blitzVoiceOn || !list.length;
     }
+    const ro = $('btn-blitz-readopts');
+    if(ro) { ro.setAttribute('aria-checked', _blitzReadOpts ? 'true' : 'false'); ro.disabled = !_blitzVoiceOn; ro.style.opacity = _blitzVoiceOn ? '' : '0.45'; }
     document.querySelectorAll('#blitz-rate-seg .bz-seg-b').forEach(b => b.classList.toggle('on', parseFloat(b.dataset.rate) === _blitzRate));
     document.querySelectorAll('#blitz-rb-seg .bz-seg-b').forEach(b => b.classList.toggle('on', b.dataset.rb === _blitzReadback));
     const sum = $('blitz-more-sum');
@@ -9345,7 +9369,7 @@ function _blitzRenderVoiceControls() {
         else {
             const v = _blitzPickVoice();
             const vn = v ? String(v.name).replace(/\s*\(.*\)\s*$/, '') : 'Default';
-            sum.textContent = vn + ' · ' + _blitzRate + '\u00d7 · ' + (_blitzReadback === 'off' ? 'no read-out' : (_blitzReadback === 'why' ? 'answer + why' : 'answer')) + ' · ' + (_blitzPace > 0 ? _blitzPace + 's' : 'tap');
+            sum.textContent = vn + ' · ' + _blitzRate + '\u00d7 · ' + (_blitzReadOpts ? 'options · ' : '') + (_blitzReadback === 'off' ? 'no read-out' : (_blitzReadback === 'why' ? 'answer + why' : 'answer')) + ' · ' + (_blitzPace > 0 ? _blitzPace + 's' : 'tap');
         }
     }
 }
@@ -9473,7 +9497,7 @@ function blitzRenderCurrent() {
         b.onclick = () => blitzAnswer(L);
         wrap.appendChild(b);
     });
-    _blitzSpeak(item.question_text);
+    _blitzSpeak(_blitzQuestionSpeech(item));
     _blitzRenderClock();
 }
 
@@ -9550,6 +9574,7 @@ function blitzAnswer(letter) {
             _blitzStartAdvance();
         });
     } else {
+        _blitzSpeechStop();   // v128.3: don't keep reading options after the tap
         _blitzStartAdvance();
     }
 }
