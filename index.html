@@ -3,9 +3,10 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>MRCS QBank Tracker Pro Max — v128.1 (exam 13 Jan 2027)</title>
+<title>MRCS QBank Tracker Pro Max — v128.2 (exam 13 Jan 2027)</title>
 <!-- v128.0 recall papers: year-wise exam-recall banks as Drill scopes -->
 <!-- v128.1 blitz voice: ranked natural voices + picker/speed, sentence-chunked speech, answer read-back -->
+<!-- v128.2 blitz undone-only: runs skip questions already answered (toggle) + setup screen redesign -->
 <!-- v127.0 blitz: Telegram daily-quiz bank rapid-fire mode (read-aloud, auto-advance, drill-history + SRS wired) -->
 <!-- v126 apple design pass -->
 
@@ -2876,37 +2877,71 @@
   <!-- ===== v127: BLITZ — Telegram daily-quiz bank, rapid-fire + read-aloud ===== -->
   <div id="v-blitz" class="view" style="max-width:600px;">
 
-    <!-- setup card -->
-    <div id="blitz-setup">
-        <div class="dash-lbl" style="text-align:center;">⚡ TELEGRAM BLITZ</div>
-        <div style="text-align:center; font-size:0.68rem; opacity:0.85; margin:2px 0 12px 0;">The channel's daily quizzes, rapid-fire. Wrongs feed your drill history + SRS cards.</div>
-        <div class="row" style="justify-content:center; gap:6px; flex-wrap:wrap;">
-            <button class="btn btn-sm btn-ghost rc-scope" id="btn-blitz-scope-csc" onclick="blitzLoadBank('csc')" style="font-size:0.7rem;">🎯 CSC</button>
-            <button class="btn btn-sm btn-ghost rc-scope" id="btn-blitz-scope-new" onclick="blitzLoadBank('new')" style="font-size:0.7rem;">🆕 Not in QBank</button>
-            <button class="btn btn-sm btn-ghost rc-scope" id="btn-blitz-scope-hot" onclick="blitzLoadBank('hot')" style="font-size:0.7rem;">🔥 Channel favourites</button>
-            <button class="btn btn-sm btn-ghost rc-scope" id="btn-blitz-scope-all" onclick="blitzLoadBank('all')" style="font-size:0.7rem;">🌐 All</button>
-            <button class="btn btn-sm btn-ghost rc-scope" id="btn-blitz-scope-day" onclick="blitzToggleDays()" style="font-size:0.7rem;">📅 By day</button>
+    <!-- setup card (v128.2 redesign: one scope control, one progress card, one CTA, settings folded away) -->
+    <div id="blitz-setup" class="bz">
+        <button type="button" class="bz-back" onclick="show('v-setup')">‹ Home</button>
+        <h2 class="bz-title">⚡ Blitz</h2>
+        <p class="bz-sub">The channel’s daily quizzes, rapid-fire.</p>
+
+        <div class="bz-seg" role="tablist" aria-label="Which questions">
+            <button type="button" class="bz-seg-b" id="btn-blitz-scope-csc" onclick="blitzLoadBank('csc')">CSC</button>
+            <button type="button" class="bz-seg-b" id="btn-blitz-scope-new" onclick="blitzLoadBank('new')">New</button>
+            <button type="button" class="bz-seg-b" id="btn-blitz-scope-hot" onclick="blitzLoadBank('hot')">Popular</button>
+            <button type="button" class="bz-seg-b" id="btn-blitz-scope-all" onclick="blitzLoadBank('all')">All</button>
+            <button type="button" class="bz-seg-b" id="btn-blitz-scope-day" onclick="blitzOpenDays()">By day</button>
         </div>
-        <div id="blitz-days" class="row" style="display:none; justify-content:center; gap:6px; flex-wrap:wrap; margin-top:8px; max-height:168px; overflow-y:auto;"></div>
-        <div id="blitz-parse-status" style="text-align:center; font-size:0.72rem; margin:12px 0; opacity:0.92; min-height:1.2em;">Pick a scope to load the bank.</div>
-        <div class="row" style="justify-content:center; gap:6px; flex-wrap:wrap; margin-bottom:6px;">
-            <button class="btn btn-sm btn-ghost" id="btn-blitz-voice" onclick="blitzToggleVoice()" style="font-size:0.7rem;">🔊 Voice on</button>
-            <button class="btn btn-sm btn-ghost blitz-pace" data-pace="3" onclick="blitzSetPace(3)" style="font-size:0.7rem;">3s</button>
-            <button class="btn btn-sm btn-ghost blitz-pace" data-pace="5" onclick="blitzSetPace(5)" style="font-size:0.7rem;">5s</button>
-            <button class="btn btn-sm btn-ghost blitz-pace" data-pace="8" onclick="blitzSetPace(8)" style="font-size:0.7rem;">8s</button>
-            <button class="btn btn-sm btn-ghost blitz-pace" data-pace="0" onclick="blitzSetPace(0)" style="font-size:0.7rem;">✋ Manual</button>
+        <div id="blitz-days" class="bz-days" style="display:none;"></div>
+
+        <div class="bz-card">
+            <div id="blitz-parse-status" class="bz-status">Pick which questions to load.</div>
+            <div class="bz-row">
+                <span>Skip ones I’ve done</span>
+                <button type="button" class="bz-sw" id="btn-blitz-undone" role="switch" aria-checked="true" aria-label="Skip ones I've done" onclick="blitzToggleUndone()"></button>
+            </div>
         </div>
-        <div class="row" style="justify-content:center; gap:6px; flex-wrap:wrap; margin-bottom:6px;">
-            <select id="blitz-voice-sel" onchange="blitzSetVoice(this.value)" aria-label="Blitz voice" style="max-width:210px; min-height:32px; font-size:0.7rem; background:transparent; color:inherit; border:1px solid rgba(255,255,255,0.25); border-radius:8px; padding:4px 8px;"></select>
-            <button class="btn btn-sm btn-ghost" id="btn-blitz-rate" onclick="blitzCycleRate()" style="font-size:0.7rem;">Speed 1×</button>
-            <button class="btn btn-sm btn-ghost" id="btn-blitz-readback" onclick="blitzCycleReadback()" style="font-size:0.7rem;">🗣 Reads answer</button>
-            <button class="btn btn-sm btn-ghost" onclick="blitzTestVoice()" style="font-size:0.7rem;">▶ Test</button>
-        </div>
-        <div style="text-align:center; font-size:0.62rem; opacity:0.82; margin-bottom:12px;">Pace = how long the answer stays up before the next question (counts from when the read-back finishes).</div>
-        <div class="row" style="justify-content:center; gap:8px;">
-            <button class="btn btn-sm" id="btn-blitz-start" style="background:var(--accent2); color:#111;" onclick="startBlitzSession()" disabled>Start Blitz</button>
-            <button class="btn btn-sm btn-ghost" onclick="show('v-setup')">← Back</button>
-        </div>
+
+        <button class="btn bz-start" id="btn-blitz-start" onclick="startBlitzSession()" disabled>Start</button>
+
+        <details class="bz-more" id="blitz-more">
+            <summary><span>Voice &amp; pace</span><span class="bz-more-sum" id="blitz-more-sum"></span></summary>
+            <div class="bz-row">
+                <span>Read aloud</span>
+                <button type="button" class="bz-sw" id="btn-blitz-voice" role="switch" aria-checked="true" aria-label="Read aloud" onclick="blitzToggleVoice()"></button>
+            </div>
+            <div class="bz-field">
+                <div class="bz-lbl">Voice</div>
+                <select id="blitz-voice-sel" class="bz-sel" onchange="blitzSetVoice(this.value)" aria-label="Voice"></select>
+            </div>
+            <div class="bz-field">
+                <div class="bz-lbl">Speed</div>
+                <div class="bz-seg bz-seg-sm" id="blitz-rate-seg">
+                    <button type="button" class="bz-seg-b" data-rate="0.9" onclick="blitzSetRate(0.9)">0.9×</button>
+                    <button type="button" class="bz-seg-b" data-rate="1" onclick="blitzSetRate(1)">1×</button>
+                    <button type="button" class="bz-seg-b" data-rate="1.1" onclick="blitzSetRate(1.1)">1.1×</button>
+                    <button type="button" class="bz-seg-b" data-rate="1.25" onclick="blitzSetRate(1.25)">1.25×</button>
+                    <button type="button" class="bz-seg-b" data-rate="1.4" onclick="blitzSetRate(1.4)">1.4×</button>
+                </div>
+            </div>
+            <div class="bz-field">
+                <div class="bz-lbl">After you answer, read out</div>
+                <div class="bz-seg bz-seg-sm" id="blitz-rb-seg">
+                    <button type="button" class="bz-seg-b" data-rb="off" onclick="blitzSetReadback('off')">Nothing</button>
+                    <button type="button" class="bz-seg-b" data-rb="answer" onclick="blitzSetReadback('answer')">Answer</button>
+                    <button type="button" class="bz-seg-b" data-rb="why" onclick="blitzSetReadback('why')">Answer + why</button>
+                </div>
+            </div>
+            <div class="bz-field">
+                <div class="bz-lbl">Next question after</div>
+                <div class="bz-seg bz-seg-sm">
+                    <button type="button" class="bz-seg-b blitz-pace" data-pace="3" onclick="blitzSetPace(3)">3s</button>
+                    <button type="button" class="bz-seg-b blitz-pace" data-pace="5" onclick="blitzSetPace(5)">5s</button>
+                    <button type="button" class="bz-seg-b blitz-pace" data-pace="8" onclick="blitzSetPace(8)">8s</button>
+                    <button type="button" class="bz-seg-b blitz-pace" data-pace="0" onclick="blitzSetPace(0)">I tap</button>
+                </div>
+                <div class="bz-note">Counts from when the read-out finishes.</div>
+            </div>
+            <button type="button" class="bz-link" onclick="blitzTestVoice()">▶ Test voice</button>
+        </details>
     </div>
 
     <!-- run panel -->
@@ -2977,8 +3012,52 @@
 
 <!-- v127: Blitz styles — own <style> block, tokens from :root, motion gated to no-preference -->
 <style id="blitz-css">
-#v-blitz .rc-scope.on { border-color: var(--accent2); color: var(--accent2); }
-.blitz-pace.on { border-color: var(--accent2) !important; color: var(--accent2) !important; }
+/* v128.2 setup screen */
+.bz { --bz-fg: var(--fg, #fff); --bz-fill: color-mix(in srgb, var(--bz-fg) 7%, transparent); --bz-fill2: color-mix(in srgb, var(--bz-fg) 16%, transparent); --bz-line: color-mix(in srgb, var(--bz-fg) 13%, transparent); padding: 2px 2px 24px; width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; }
+.bz button { font-family: inherit; color: inherit; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.bz-back { background: none; border: 0; padding: 6px 0; font-size: 0.9rem; opacity: 0.85; cursor: pointer; min-height: 44px; }
+.bz-title { font-size: 1.9rem; font-weight: 800; letter-spacing: -0.02em; margin: 0; line-height: 1.1; }
+.bz-sub { font-size: 0.86rem; opacity: 0.8; margin: 4px 0 18px; }
+.bz-seg { display: flex; background: var(--bz-fill); border-radius: 11px; padding: 3px; gap: 2px; }
+.bz-seg-b { flex: 1 1 0; min-width: 0; border: 0; background: transparent; border-radius: 8px; padding: 9px 4px; min-height: 38px; font-size: 0.84rem; font-weight: 600; opacity: 0.78; cursor: pointer; white-space: nowrap; transition: background 0.2s var(--ease-out), opacity 0.2s; }
+.bz-seg-b.on { background: var(--bz-fill2); opacity: 1; box-shadow: 0 1px 3px rgba(0,0,0,0.25); }
+.bz-seg-b:active { transform: scale(0.97); }
+.bz-seg-sm .bz-seg-b { font-size: 0.78rem; padding: 7px 2px; min-height: 34px; }
+.bz-days { display: flex; gap: 8px; overflow-x: auto; padding: 12px 2px 2px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.bz-days::-webkit-scrollbar { display: none; }
+.bz-pill { flex: 0 0 auto; border: 1px solid var(--bz-line); background: transparent; border-radius: 12px; padding: 8px 12px; text-align: left; cursor: pointer; min-height: 44px; }
+.bz-pill b { display: block; font-size: 0.82rem; font-weight: 700; }
+.bz-pill span { display: block; font-size: 0.7rem; opacity: 0.75; margin-top: 2px; }
+.bz-pill.on { background: var(--bz-fill2); border-color: transparent; }
+.bz-pill.done span { color: var(--ok); opacity: 1; }
+.bz-card { background: var(--bz-fill); border-radius: 16px; padding: 16px; margin-top: 16px; }
+.bz-status { font-size: 0.82rem; line-height: 1.4; min-height: 1.4em; }
+.bz-big { font-size: 2.3rem; font-weight: 800; letter-spacing: -0.03em; line-height: 1; }
+.bz-big small { font-size: 0.95rem; font-weight: 600; letter-spacing: 0; opacity: 0.8; margin-left: 6px; }
+.bz-meta { font-size: 0.78rem; opacity: 0.8; margin-top: 6px; }
+.bz-bar { display: flex; height: 6px; border-radius: 3px; background: var(--bz-fill2); overflow: hidden; margin-top: 12px; }
+.bz-bar i { display: block; height: 100%; }
+.bz-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 0.88rem; min-height: 44px; }
+.bz-card .bz-row { border-top: 1px solid var(--bz-line); margin-top: 14px; padding-top: 10px; }
+.bz-sw { flex: 0 0 auto; position: relative; width: 51px; height: 31px; border-radius: 999px; border: 0; background: var(--bz-fill2); cursor: pointer; transition: background 0.2s var(--ease-out); }
+.bz-sw::after { content: ''; position: absolute; top: 2px; left: 2px; width: 27px; height: 27px; border-radius: 50%; background: #fff; box-shadow: 0 2px 4px rgba(0,0,0,0.3); transition: transform 0.25s var(--ease-out); }
+.bz-sw[aria-checked="true"] { background: var(--ok); }
+.bz-sw[aria-checked="true"]::after { transform: translateX(20px); }
+.bz .bz-start { display: block; width: 100%; margin-top: 16px; min-height: 52px; border-radius: 14px; font-size: 1rem; font-weight: 800; text-transform: none; letter-spacing: 0; }
+.bz .bz-start[disabled] { opacity: 0.45; }
+.bz-more { margin-top: 22px; border-top: 1px solid var(--bz-line); }
+.bz-more summary { list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 48px; cursor: pointer; font-size: 0.9rem; font-weight: 600; }
+.bz-more summary::-webkit-details-marker { display: none; }
+.bz-more summary::after { content: '›'; font-size: 1.2rem; opacity: 0.6; transition: transform 0.2s var(--ease-out); }
+.bz-more[open] summary::after { transform: rotate(90deg); }
+.bz-more-sum { flex: 1; text-align: right; font-size: 0.74rem; font-weight: 500; opacity: 0.7; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bz-field { margin-top: 12px; }
+.bz-lbl { font-size: 0.74rem; opacity: 0.75; margin-bottom: 6px; }
+.bz-sel { width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; min-height: 40px; font-size: 0.85rem; font-family: inherit; background: var(--bz-fill); color: inherit; border: 1px solid var(--bz-line); border-radius: 10px; padding: 6px 10px; }
+.bz-sel option { color: #111; }
+.bz-note { font-size: 0.7rem; opacity: 0.65; margin-top: 6px; }
+.bz-link { background: none; border: 0; padding: 12px 0 0; font-size: 0.85rem; font-weight: 600; color: var(--accent2) !important; cursor: pointer; min-height: 44px; }
+@media (prefers-reduced-motion: reduce) { .bz-sw, .bz-sw::after, .bz-seg-b, .bz-more summary::after { transition: none; } }
 .blitz-qtext {
     font-size: 1.02rem; line-height: 1.45; font-weight: 600; margin: 10px 0 14px 0;
     min-height: 3em; white-space: pre-wrap;
@@ -8970,20 +9049,20 @@ function _blitzRenderDays() {
         box.innerHTML = '<div style="font-size:0.7rem; opacity:0.9;">No quiz days yet — open once online with Supabase configured.</div>';
         return;
     }
-    // applyTheme paints .btn-ghost inline at theme time only - borrow its colours for these late chips
-    const ref = $('btn-blitz-scope-all');
-    const tint = ref && ref.style.color ? 'color:' + ref.style.color + '; border-color:' + (ref.style.borderColor || ref.style.color) + ';' : '';
     box.innerHTML = _blitzDays.map(r => {
         const n = r.qkeys.length;
         let done = 0;
         r.qkeys.forEach(k => { const h = DRILL_HISTORY['tg_' + k]; if(h && h.seen) done++; });
         const on = _blitzScope === 'day:' + r.day;
-        const tag = done >= n ? ' ✓' : (done ? ' · ' + done + '/' + n : ' · ' + n + ' Qs');
-        return '<button class="btn btn-sm btn-ghost rc-scope blitz-day' + (on && _blitzPool ? ' on' : '') + '" ' +
-            'onclick="blitzLoadBank(\'day:' + r.day + '\')" style="font-size:0.7rem; ' + tint + '">' +
-            _blitzEsc(_blitzDayLabel(r.day)) + tag + '</button>';
+        const sub = done >= n ? '✓ done' : (done ? (n - done) + ' left' : n + ' Qs');
+        return '<button type="button" class="bz-pill blitz-day' + (on && _blitzPool ? ' on' : '') + (done >= n ? ' done' : '') + '" ' +
+            'onclick="blitzLoadBank(\'day:' + r.day + '\')"><b>' + _blitzEsc(_blitzDayLabel(r.day)) + '</b><span>' + sub + '</span></button>';
     }).join('');
+    const onPill = box.querySelector('.bz-pill.on');
+    if(onPill && onPill.scrollIntoView) { try { onPill.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch(e) {} }
 }
+// v128.2: the segmented "By day" always opens the list (a toggle hid it on a second tap)
+function blitzOpenDays() { if(_blitzDaysOpen) { _blitzRenderDays(); return; } return blitzToggleDays(); }
 async function blitzToggleDays() {
     _blitzDaysOpen = !_blitzDaysOpen;
     const box = $('blitz-days');
@@ -9015,8 +9094,9 @@ function _blitzRenderControls() {
     const bd = $('btn-blitz-scope-day');
     if(bd) bd.classList.toggle('on', _blitzDaysOpen || (_blitzIsDay(_blitzScope) && !!_blitzPool));
     const v = $('btn-blitz-voice');
-    if(v) v.textContent = _blitzVoiceOn ? '🔊 Voice on' : '🔇 Voice off';
+    if(v) v.setAttribute('aria-checked', _blitzVoiceOn ? 'true' : 'false');
     _blitzRenderVoiceControls();
+    _blitzRenderStart();
     document.querySelectorAll('.blitz-pace').forEach(b => {
         b.classList.toggle('on', parseInt(b.dataset.pace, 10) === _blitzPace);
     });
@@ -9032,6 +9112,7 @@ function blitzSetPace(p) {
     _blitzPace = p;
     localStorage.setItem('mrcs-blitz-pace', String(p));
     _blitzRenderControls();
+    _blitzRenderVoiceControls();
 }
 
 async function blitzLoadBank(scope) {
@@ -9039,7 +9120,8 @@ async function blitzLoadBank(scope) {
     localStorage.setItem('mrcs-blitz-scope', scope);
     const statusEl = $('blitz-parse-status');
     const startBtn = $('btn-blitz-start');
-    if(startBtn) startBtn.disabled = true;
+    if(startBtn) { startBtn.disabled = true; startBtn.textContent = 'Start'; }
+    _blitzStats = null;
     if(!_blitzIsDay(scope) && _blitzDaysOpen) { _blitzDaysOpen = false; _blitzRenderDays(); }
     if(statusEl) statusEl.textContent = 'Loading ' + _blitzScopeLabel(scope) + '…';
     try {
@@ -9099,15 +9181,11 @@ async function blitzLoadBank(scope) {
             else if((h.streak || 0) <= 0) weak++;
             else solid++;
         });
-        const pct = pool.length ? Math.round((solid / pool.length) * 100) : 0;
-        if(statusEl) {
-            statusEl.innerHTML = '✓ <b>' + pool.length + '</b> in scope (' + _blitzScopeLabel(scope) + ') — ' +
-                '<b style="color:var(--ok);">' + solid + ' cleared (' + pct + '%)</b> · ' + weak + ' to re-clear · ' + unseen + ' unseen.' +
-                '<div style="height:6px;border:1px solid var(--stroke);border-radius:4px;margin-top:6px;overflow:hidden;"><div style="height:100%;width:' + pct + '%;background:var(--ok);"></div></div>';
-        }
+        _blitzStats = { total: pool.length, unseen: unseen, weak: weak, solid: solid };
         if(startBtn) startBtn.disabled = pool.length === 0;
         _blitzRenderControls();
         _blitzRenderDays();
+        _blitzRenderStart();
     } catch(err) {
         if(statusEl) statusEl.textContent = '⚠️ Could not load Blitz bank: ' + (err && err.message ? err.message : 'unknown');
     }
@@ -9259,10 +9337,28 @@ function _blitzRenderVoiceControls() {
         sel.value = list.some(v => v.name === _blitzVoiceName) ? _blitzVoiceName : '';
         sel.disabled = !_blitzVoiceOn || !list.length;
     }
-    const r = $('btn-blitz-rate');
-    if(r) r.textContent = 'Speed ' + _blitzRate + '×';
-    const rb = $('btn-blitz-readback');
-    if(rb) rb.textContent = _blitzReadback === 'why' ? '🗣 Reads answer + why' : (_blitzReadback === 'off' ? '🗣 Read-back off' : '🗣 Reads answer');
+    document.querySelectorAll('#blitz-rate-seg .bz-seg-b').forEach(b => b.classList.toggle('on', parseFloat(b.dataset.rate) === _blitzRate));
+    document.querySelectorAll('#blitz-rb-seg .bz-seg-b').forEach(b => b.classList.toggle('on', b.dataset.rb === _blitzReadback));
+    const sum = $('blitz-more-sum');
+    if(sum) {
+        if(!_blitzVoiceOn) sum.textContent = 'Silent · ' + (_blitzPace > 0 ? _blitzPace + 's' : 'tap to advance');
+        else {
+            const v = _blitzPickVoice();
+            const vn = v ? String(v.name).replace(/\s*\(.*\)\s*$/, '') : 'Default';
+            sum.textContent = vn + ' · ' + _blitzRate + '\u00d7 · ' + (_blitzReadback === 'off' ? 'no read-out' : (_blitzReadback === 'why' ? 'answer + why' : 'answer')) + ' · ' + (_blitzPace > 0 ? _blitzPace + 's' : 'tap');
+        }
+    }
+}
+function blitzSetRate(r) {
+    _blitzRate = r;
+    localStorage.setItem('mrcs-blitz-rate', String(r));
+    _blitzRenderVoiceControls();
+    blitzTestVoice();
+}
+function blitzSetReadback(m) {
+    _blitzReadback = m;
+    localStorage.setItem('mrcs-blitz-readback', m);
+    _blitzRenderVoiceControls();
 }
 function blitzSetVoice(name) {
     _blitzVoiceName = name || '';
@@ -9287,14 +9383,56 @@ function blitzTestVoice() {
     _blitzSpeak('A 68 year old man is hypotensive at 85/50 mmHg, day 1 after a laparotomy. The answer: hypovolaemic shock.');
 }
 
+// --- v128.2: undone-only ---
+// On (default): a run serves only questions with no recorded attempt, so stopping
+// half way and coming back picks up where you left off. Off: everything in scope.
+var _blitzUndoneOnly = localStorage.getItem('mrcs-blitz-undone') !== '0';
+function _blitzIsDone(it) { const h = DRILL_HISTORY[drillKey(it)]; return !!(h && h.seen); }
+function _blitzRunPool() {
+    if(!_blitzPool) return [];
+    return _blitzUndoneOnly ? _blitzPool.filter(it => !_blitzIsDone(it)) : _blitzPool;
+}
+var _blitzStats = null;   // {total, unseen, weak, solid} for the loaded scope
+const BLITZ_SCOPE_DESC = { csc: 'CSC questions', new: 'not in your QBank', hot: 'asked 5+ times in the channel', all: 'whole channel bank' };
+function _blitzRenderStart() {
+    const b = $('btn-blitz-undone');
+    if(b) b.setAttribute('aria-checked', _blitzUndoneOnly ? 'true' : 'false');
+    const startBtn = $('btn-blitz-start');
+    const st = _blitzStats, statusEl = $('blitz-parse-status');
+    if(st && _blitzPool && statusEl) {
+        const n = _blitzRunPool().length;
+        const desc = _blitzIsDay(_blitzScope) ? _blitzDayLabel(_blitzScope.slice(4)) + '’s quiz, in posting order' : (BLITZ_SCOPE_DESC[_blitzScope] || _blitzScope);
+        const big = _blitzUndoneOnly
+            ? (n ? n + '<small>to do</small>' : '✓<small>all done</small>')
+            : st.total + '<small>questions</small>';
+        const w = x => (st.total ? (100 * x / st.total).toFixed(1) : 0) + '%';
+        statusEl.innerHTML =
+            '<div class="bz-big">' + big + '</div>' +
+            '<div class="bz-meta">' + _blitzEsc(desc) + ' · ' + st.total + ' total · ' + st.solid + ' cleared · ' + st.weak + ' to re-clear</div>' +
+            '<div class="bz-bar"><i style="width:' + w(st.solid) + ';background:var(--ok);"></i><i style="width:' + w(st.weak) + ';background:var(--warn);"></i></div>';
+    }
+    if(!startBtn) return;
+    if(!_blitzPool || !st) { startBtn.textContent = 'Start'; startBtn.disabled = true; return; }
+    const n = _blitzRunPool().length;
+    startBtn.disabled = n === 0;
+    startBtn.textContent = n === 0 ? (_blitzUndoneOnly ? 'All done — switch off “Skip” to redo' : 'Start') : 'Start · ' + n + (n === 1 ? ' question' : ' questions');
+}
+function blitzToggleUndone() {
+    _blitzUndoneOnly = !_blitzUndoneOnly;
+    localStorage.setItem('mrcs-blitz-undone', _blitzUndoneOnly ? '1' : '0');
+    _blitzRenderStart();
+}
+
 // --- session flow ---
 function startBlitzSession() {
     if(!_blitzPool || !_blitzPool.length) return;
+    const runPool = _blitzRunPool();
+    if(!runPool.length) { _blitzRenderStart(); return; }
     // iOS unlocks speech only inside a user gesture — this click is it.
     if(_blitzVoiceOn && ('speechSynthesis' in window)) {
         try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch(e) {}
     }
-    const ordered = _blitzIsDay(_blitzScope) ? _blitzPool.slice() : drillOrderQueue(_blitzPool);   // v127.1: day = posting order
+    const ordered = _blitzIsDay(_blitzScope) ? runPool.slice() : drillOrderQueue(runPool);   // v127.1: day = posting order; v128.2: undone filter
     const items = ordered.map(it => Object.assign({}, it));   // fresh copies: _recorded etc. per session
     blitzSession = { items: items, idx: 0, correct: 0, wrong: 0, flagged: [], cardsMade: 0, perQ: [], startTs: Date.now(), scope: _blitzScope };
     $('blitz-setup').style.display = 'none';
