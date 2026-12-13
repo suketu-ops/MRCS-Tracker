@@ -3,11 +3,12 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>MRCS QBank Tracker Pro Max — v128.3 (exam 13 Jan 2027)</title>
+<title>MRCS QBank Tracker Pro Max — v128.4 (exam 13 Jan 2027)</title>
 <!-- v128.0 recall papers: year-wise exam-recall banks as Drill scopes -->
 <!-- v128.1 blitz voice: ranked natural voices + picker/speed, sentence-chunked speech, answer read-back -->
 <!-- v128.2 blitz undone-only: runs skip questions already answered (toggle) + setup screen redesign -->
 <!-- v128.3 blitz reads the options aloud after the stem (switch) -->
+<!-- v128.4 blitz day list: vertical scrolling list, every day labelled with date + subject -->
 <!-- v127.0 blitz: Telegram daily-quiz bank rapid-fire mode (read-aloud, auto-advance, drill-history + SRS wired) -->
 <!-- v126 apple design pass -->
 
@@ -3028,13 +3029,17 @@
 .bz-seg-b.on { background: var(--bz-fill2); opacity: 1; box-shadow: 0 1px 3px rgba(0,0,0,0.25); }
 .bz-seg-b:active { transform: scale(0.97); }
 .bz-seg-sm .bz-seg-b { font-size: 0.78rem; padding: 7px 2px; min-height: 34px; }
-.bz-days { display: flex; gap: 8px; overflow-x: auto; padding: 12px 2px 2px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
-.bz-days::-webkit-scrollbar { display: none; }
-.bz-pill { flex: 0 0 auto; border: 1px solid var(--bz-line); background: transparent; border-radius: 12px; padding: 8px 12px; text-align: left; cursor: pointer; min-height: 44px; }
-.bz-pill b { display: block; font-size: 0.82rem; font-weight: 700; }
-.bz-pill span { display: block; font-size: 0.7rem; opacity: 0.75; margin-top: 2px; }
-.bz-pill.on { background: var(--bz-fill2); border-color: transparent; }
-.bz-pill.done span { color: var(--ok); opacity: 1; }
+.bz-days { position: relative; display: flex; flex-direction: column; margin-top: 12px; max-height: min(46vh, 340px); overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; background: var(--bz-fill); border-radius: 14px; }
+.bz-day { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; flex: 0 0 auto; text-align: left; background: transparent; border: 0; border-bottom: 1px solid var(--bz-line); padding: 10px 14px; min-height: 56px; cursor: pointer; }
+.bz-day:last-child { border-bottom: 0; }
+.bz-day.on { background: var(--bz-fill2); }
+.bz-day-main { min-width: 0; }
+.bz-day-main b { display: block; font-size: 0.9rem; font-weight: 700; }
+.bz-day-main b em { font-style: normal; font-weight: 500; opacity: 0.7; }
+.bz-day-main span { display: block; font-size: 0.78rem; opacity: 0.82; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bz-day-n { flex: 0 0 auto; font-size: 0.76rem; opacity: 0.8; white-space: nowrap; }
+.bz-day.done .bz-day-n { color: var(--ok); opacity: 1; }
+.bz-days-empty { padding: 14px; font-size: 0.8rem; opacity: 0.85; }
 .bz-card { background: var(--bz-fill); border-radius: 16px; padding: 16px; margin-top: 16px; }
 .bz-status { font-size: 0.82rem; line-height: 1.4; min-height: 1.4em; }
 .bz-big { font-size: 2.3rem; font-weight: 800; letter-spacing: -0.03em; line-height: 1; }
@@ -9045,26 +9050,91 @@ async function _blitzEnsureDays() {
     }
     return _blitzDays;
 }
+// v128.4: each quiz day labelled with its subject. The channel never names the
+// subject, so it is worked out from the questions: keyword scores per subject
+// (stem counts x3, options + explanation x1), falling back to the bank's
+// CSC/Trauma/Periop domain; a day = its dominant subject, or the top two.
+const _BLITZ_SUBJ = [
+    ['Anatomy', /\b(nerve|artery|arteries|vein|venous drainage|muscle|tendon|ligament|foramen|fossa|plexus|innervat\w*|supplied by|supply|drains? (in)?to|lies|passes|vertebra\w*|dermatome|triangle|canal|branch of|branches|origin|insertion|attach\w*|boundar\w*|lymphatic drainage|embryolog\w*|derived from|pouch|sinus|ganglion|cranial nerve|bone|joint|carpal|tarsal|femoral|brachial|axilla\w*|inguinal canal|mediastin\w*|anatomical|anatomy)\b/gi],
+    ['Physiology', /\b(physiolog\w*|secret\w*|hormone\w*|receptor\w*|action potential|depolari\w*|repolari\w*|cardiac output|stroke volume|preload|afterload|ecg|incisura|pressure|compliance|clearance|gfr|filtration|reabsor\w*|absor\w*|acid[- ]base|ph|bicarbonate|oxygen|dissociation curve|haemoglobin|ventilation|perfusion|dead space|lung volume|surfactant|renin|aldosterone|adh|vasopressin|cortisol|insulin|glucagon|thyroxine|gastrin|cholecystokinin|secretin|catecholamine\w*|adrenaline|noradrenaline|sympathetic|parasympathetic|baroreceptor\w*|starling|osmolal\w*|sodium|potassium|calcium|metabolic response|stress response|acute phase|synthes\w*|enzyme\w*|coagulation|clotting|clotting factor\w*|platelet\w*|haematolog\w*|iron|vitamin\w*|red cell\w*|erythrocyte\w*)\b/gi],
+    ['Pathology', /\b(patholog\w*|histolog\w*|carcinoma|adenocarcinoma|sarcoma|lymphoma|tumou?r\w*|neoplas\w*|metaplas\w*|dysplas\w*|hyperplas\w*|hypertroph\w*|atroph\w*|necrosis|apoptosis|infarct\w*|inflammation|granulom\w*|amyloid\w*|thromb\w*|embol\w*|oncogene\w*|tumour suppressor|p53|biopsy shows|microscop\w*|staining|giant cell\w*|fibrosis|calcification|wound healing|healing)\b/gi],
+    ['Pharmacology', /\b(drug\w*|dose|dosage|pharmacolog\w*|mechanism of action|inhibit\w*|agonist|antagonist|antibiotic\w*|anaesthetic agent\w*|local anaesthetic\w*|opioid\w*|morphine|paracetamol|nsaid\w*|heparin\w*|warfarin|anticoagula\w*|half[- ]life|side effect\w*|adverse effect\w*|toxicity|contraindicat\w*|bioavailab\w*|metaboli[sz]ed|excreted|suxamethonium|propofol|lidocaine|bupivacaine|steroid\w*|ppi|proton pump)\b/gi],
+    ['Microbiology', /\b(organism\w*|bacteri\w*|staphylococc\w*|streptococc\w*|clostridi\w*|e\.? coli|pseudomonas|klebsiella|gram[- ](positive|negative)|anaerob\w*|virus\w*|viral|fung\w*|sepsis|infection\w*|infective|steril\w*|mrsa|tuberculosis|helicobacter|culture)\b/gi],
+    ['Trauma', /\b(trauma\w*|atls|gcs|glasgow coma|injur\w*|fracture\w*|burn\w*|haemorrhag\w*|road traffic|rta|stab\w*|gunshot|primary survey|tension pneumothorax|haemothorax|cervical spine|c-spine|head injury|extradural|subdural|compartment syndrome|crush|tourniquet|major haemorrhage)\b/gi],
+    ['Periop', /\b(anaesthe\w*|consent|pre-?operative\w*|post-?operative\w*|perioperative|intra-?operative|asa grade|fluid\w*|nil by mouth|fasting|vte|dvt prophylaxis|diathermy|suture\w*|stoma|drain\w*|day case|who checklist|epidural|spinal anaesthesia|airway|intubat\w*|ventilat\w*|blood transfusion|transfusion|nutrition|refeeding|tpn|enhanced recovery)\b/gi]
+];
+const _BLITZ_DOM_SUBJ = { csc: 'CSC', trauma: 'Trauma', periop: 'Periop' };
+var _blitzRowIndex = null;      // qkey -> cloud row, refreshed on every bank load
+var _blitzDaySubjCache = {};
+function _blitzRxCount(rx, t) { if(!t) return 0; const m = String(t).match(rx); return m ? m.length : 0; }
+function _blitzQSubject(row) {
+    const stem = row.stem || '';
+    const opts = (row.options || []).map(o => o && o.text || '').join(' ');
+    const exp = row.explanation || '';
+    let best = null, bestSc = 0;
+    _BLITZ_SUBJ.forEach(([name, rx]) => {
+        const sc = 3 * _blitzRxCount(rx, stem) + _blitzRxCount(rx, opts) + _blitzRxCount(rx, exp);
+        if(sc > bestSc) { best = name; bestSc = sc; }
+    });
+    if(best && bestSc >= 3) return best;
+    return _BLITZ_DOM_SUBJ[row.domain] || 'Mixed';
+}
+function _blitzDaySubject(rec) {
+    if(!_blitzRowIndex || !rec) return '';
+    const ck = rec.day + ':' + rec.qkeys.length;
+    if(_blitzDaySubjCache[ck] !== undefined) return _blitzDaySubjCache[ck];
+    const c = {}; let n = 0;
+    rec.qkeys.forEach(k => { const r = _blitzRowIndex[k]; if(!r) return; const sj = _blitzQSubject(r); c[sj] = (c[sj] || 0) + 1; n++; });
+    const top = Object.keys(c).filter(k => k !== 'Mixed').sort((x, y) => c[y] - c[x]);
+    let label = 'Mixed';
+    if(n && top.length) {
+        if(c[top[0]] / n >= 0.55) label = top[0];
+        else {
+            const pick = top.slice(0, 2).filter(k => c[k] / n >= 0.2);
+            label = pick.length ? pick.join(' + ') : 'Mixed';
+        }
+    }
+    if(!n) label = '';
+    _blitzDaySubjCache[ck] = label;
+    return label;
+}
+function _blitzDayDate(day) {
+    const d = new Date(day + 'T12:00:00');
+    return isNaN(d) ? day : d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+}
 function _blitzRenderDays() {
     const box = $('blitz-days');
     if(!box) return;
     box.style.display = _blitzDaysOpen ? '' : 'none';
     if(!_blitzDaysOpen) return;
     if(!_blitzDays || !_blitzDays.length) {
-        box.innerHTML = '<div style="font-size:0.7rem; opacity:0.9;">No quiz days yet — open once online with Supabase configured.</div>';
+        box.innerHTML = '<div class="bz-days-empty">No quiz days yet — open once online with Supabase configured.</div>';
         return;
     }
+    const keepTop = box.scrollTop;
     box.innerHTML = _blitzDays.map(r => {
         const n = r.qkeys.length;
         let done = 0;
         r.qkeys.forEach(k => { const h = DRILL_HISTORY['tg_' + k]; if(h && h.seen) done++; });
-        const on = _blitzScope === 'day:' + r.day;
-        const sub = done >= n ? '✓ done' : (done ? (n - done) + ' left' : n + ' Qs');
-        return '<button type="button" class="bz-pill blitz-day' + (on && _blitzPool ? ' on' : '') + (done >= n ? ' done' : '') + '" ' +
-            'onclick="blitzLoadBank(\'day:' + r.day + '\')"><b>' + _blitzEsc(_blitzDayLabel(r.day)) + '</b><span>' + sub + '</span></button>';
+        const on = _blitzScope === 'day:' + r.day && !!_blitzPool;
+        const rel = _blitzDayLabel(r.day);
+        const relTag = (rel === 'Today' || rel === 'Yesterday') ? ' <em>· ' + rel + '</em>' : '';
+        const subj = _blitzDaySubject(r);
+        const right = done >= n ? '✓ done' : (done ? (n - done) + ' of ' + n + ' left' : n + ' Qs');
+        return '<button type="button" class="bz-day blitz-day' + (on ? ' on' : '') + (done >= n ? ' done' : '') + '" ' +
+            'onclick="blitzLoadBank(\'day:' + r.day + '\')">' +
+            '<span class="bz-day-main"><b>' + _blitzEsc(_blitzDayDate(r.day)) + relTag + '</b>' +
+            '<span>' + _blitzEsc(subj || '…') + '</span></span>' +
+            '<span class="bz-day-n">' + right + '</span></button>';
     }).join('');
-    const onPill = box.querySelector('.bz-pill.on');
-    if(onPill && onPill.scrollIntoView) { try { onPill.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch(e) {} }
+    box.scrollTop = keepTop;
+    // bring the chosen day into view inside the list only (never scroll the page sideways)
+    const el = box.querySelector('.bz-day.on');
+    if(el) {
+        const top = el.offsetTop, bot = top + el.offsetHeight;
+        if(top < box.scrollTop) box.scrollTop = top;
+        else if(bot > box.scrollTop + box.clientHeight) box.scrollTop = bot - box.clientHeight;
+    }
 }
 // v128.2: the segmented "By day" always opens the list (a toggle hid it on a second tap)
 function blitzOpenDays() { if(_blitzDaysOpen) { _blitzRenderDays(); return; } return blitzToggleDays(); }
@@ -9159,6 +9229,9 @@ async function blitzLoadBank(scope) {
             if(statusEl) statusEl.textContent = '⚠️ Blitz bank not reachable — open once online with Supabase configured (⚙ Settings).';
             return;
         }
+        _blitzRowIndex = {};
+        rows.forEach(r => { _blitzRowIndex[r.qkey] = r; });
+        _blitzDaySubjCache = {};
         let pool;
         if(_blitzIsDay(scope)) {
             const day = scope.slice(4);
@@ -9425,7 +9498,9 @@ function _blitzRenderStart() {
     const st = _blitzStats, statusEl = $('blitz-parse-status');
     if(st && _blitzPool && statusEl) {
         const n = _blitzRunPool().length;
-        const desc = _blitzIsDay(_blitzScope) ? _blitzDayLabel(_blitzScope.slice(4)) + '’s quiz, in posting order' : (BLITZ_SCOPE_DESC[_blitzScope] || _blitzScope);
+        const dayRec = _blitzIsDay(_blitzScope) ? (_blitzDays || []).find(r => r.day === _blitzScope.slice(4)) : null;
+        const daySubj = dayRec ? _blitzDaySubject(dayRec) : '';
+        const desc = _blitzIsDay(_blitzScope) ? _blitzDayDate(_blitzScope.slice(4)) + (daySubj ? ' · ' + daySubj : '') + ' · posting order' : (BLITZ_SCOPE_DESC[_blitzScope] || _blitzScope);
         const big = _blitzUndoneOnly
             ? (n ? n + '<small>to do</small>' : '✓<small>all done</small>')
             : st.total + '<small>questions</small>';
