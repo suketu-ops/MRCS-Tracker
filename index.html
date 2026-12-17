@@ -3,12 +3,13 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>MRCS QBank Tracker Pro Max — v128.4 (exam 13 Jan 2027)</title>
+<title>MRCS QBank Tracker Pro Max — v128.5 (exam 13 Jan 2027)</title>
 <!-- v128.0 recall papers: year-wise exam-recall banks as Drill scopes -->
 <!-- v128.1 blitz voice: ranked natural voices + picker/speed, sentence-chunked speech, answer read-back -->
 <!-- v128.2 blitz undone-only: runs skip questions already answered (toggle) + setup screen redesign -->
 <!-- v128.3 blitz reads the options aloud after the stem (switch) -->
 <!-- v128.4 blitz day list: vertical scrolling list, every day labelled with date + subject -->
+<!-- v128.5 blitz post-op: Surgeon's Report shows a Blitz post-op analysis (wrongs matched to the Blitz bank) -->
 <!-- v127.0 blitz: Telegram daily-quiz bank rapid-fire mode (read-aloud, auto-advance, drill-history + SRS wired) -->
 <!-- v126 apple design pass -->
 
@@ -18326,6 +18327,7 @@ function _debriefBodyHtml(s, bank) {
 function _renderDrillDebriefCard(s) {
     const card = $('ss-drill-debrief');
     if(!card) return;
+    if(_isBlitzSession(s)) { _renderBlitzDebriefCard(s, card); return; }   // v128.5
     const isDrill = !!(s && (s.sessionType === 'reclear' || (Array.isArray(s.reclearResults) && s.reclearResults.length) || (Array.isArray(s.reclearFlagged) && s.reclearFlagged.length) || typeof s.reclearRate === 'number'));
     if(!isDrill) { card.style.display = 'none'; card.innerHTML = ''; return; }
     const po = $('ss-postop-card');
@@ -18339,6 +18341,119 @@ function _renderDrillDebriefCard(s) {
         const body = $('ss-drill-debrief-body');
         if(body) body.innerHTML = _debriefBodyHtml(s, bank);
     });
+}
+
+// =================== v128.5: BLITZ POST-OP IN THE SURGEON'S REPORT ===================
+// Blitz runs were saved with per-question results (blitzResults: 90-char stem
+// prefix, picked letter, ok, nth-wrong) but the report only recognised drill
+// sessions, so a Blitz session opened with no analysis at all. Blitz questions
+// live in the Telegram bank, not the 2367 bank, so they are matched against the
+// Blitz IndexedDB cache (cloud fallback) to recover topic, correct answer and
+// explanation. Blitz never asks for confidence, so wrongs are one honest list
+// rather than a confident/hesitant split. Works for every Blitz session since v127.
+
+function _isBlitzSession(s) {
+    return !!(s && (s.sessionType === 'blitz' || Array.isArray(s.blitzResults) || typeof s.blitzRate === 'number'));
+}
+
+let _debriefBlitzBankCache = null;
+async function _debriefGetBlitzBank() {
+    if(_debriefBlitzBankCache && _debriefBlitzBankCache.length) return _debriefBlitzBankCache;
+    let rows = null;
+    try {
+        const db = await _blitzIdbOpen();
+        const got = await _blitzIdbGetAll(db);
+        if(got && got.length) rows = got;
+    } catch(e) {}
+    if(!rows) {
+        try {
+            const fresh = await _blitzFetchFromCloud();
+            if(fresh && fresh.length) {
+                rows = fresh;
+                try { const db = await _blitzIdbOpen(); await _blitzIdbReplaceAll(db, fresh); } catch(e) {}
+            }
+        } catch(e) {}
+    }
+    if(!rows || !rows.length) return [];   // don't cache a miss — next open may be online
+    return (_debriefBlitzBankCache = rows.filter(r => r && r.stem).map(_blitzRowToLegacy));
+}
+
+function _renderBlitzDebriefCard(s, card) {
+    const po = $('ss-postop-card');
+    if(po) po.style.display = 'none';   // flashword queue is scratchpad-based — always empty for Blitz
+    card.style.display = 'block';
+    card.innerHTML = '<div class="dash-lbl" style="text-align:center; margin-bottom:10px; color:var(--accent);">🧾 Post-Op Analysis — ⚡ Blitz</div>' +
+        '<div id="ss-drill-debrief-body" style="font-size:0.7rem;opacity:0.85;">Matching questions against the Blitz bank…</div>';
+    const token = ++_debriefRenderToken;
+    _debriefGetBlitzBank().then(bank => {
+        if(token !== _debriefRenderToken) return;   // user opened a different session meanwhile
+        const body = $('ss-drill-debrief-body');
+        if(body) body.innerHTML = _blitzDebriefBodyHtml(s, bank);
+    }).catch(() => {
+        if(token !== _debriefRenderToken) return;
+        const body = $('ss-drill-debrief-body');
+        if(body) body.innerHTML = _blitzDebriefBodyHtml(s, []);
+    });
+}
+
+function _blitzDebriefBodyHtml(s, bank) {
+    const m = _debriefMatcher(bank);
+    const results = Array.isArray(s.blitzResults) ? s.blitzResults : [];
+    const answered = s.blitzAnswered || s.done || results.length;
+    const rate = typeof s.blitzRate === 'number' ? s.blitzRate : (typeof s.score === 'number' ? s.score : 0);
+    const usedSec = (s.endIso && s.startIso) ? Math.round((Number(s.endIso) - Number(s.startIso)) / 1000) : (s.usedMin || 0) * 60;
+    const pace = answered ? Math.round(usedSec / answered) : 0;
+    let scopeLbl = '';
+    try { scopeLbl = s.blitzScope ? _blitzScopeLabel(s.blitzScope) : ''; } catch(e) { scopeLbl = s.blitzScope || ''; }
+
+    const wrongs = [], topicCounts = {};
+    let matched = 0, needMatch = 0;
+    const pushWrong = (stemPrefix, pick, nw) => {
+        const full = m.prefix(stemPrefix);
+        needMatch++; if(full) matched++;
+        const opt = (k) => (full && full.options && full.options[k]) ? String(full.options[k]) : '';
+        const ck = full ? String(full.correct_answer || '').trim().toUpperCase() : '';
+        const pk = String(pick || '').trim().toUpperCase();
+        const life = (full && DRILL_HISTORY[drillKey(full)]) ? (DRILL_HISTORY[drillKey(full)].wrong || 0) : 0;
+        const item = {
+            topic: (full && full.topic) || '—',
+            stem: full ? String(full.question_text) : String(stemPrefix || ''),
+            pk: pk, pkText: opt(pk), ck: ck, ckText: opt(ck),
+            conf: '', expl: full ? String(full.explanation || '') : '',
+            nth: nw || (life >= 2 ? life : 0)
+        };
+        if(pick === null) item.youLabel = 'not recorded with this session';
+        wrongs.push(item);
+        topicCounts[item.topic] = (topicCounts[item.topic] || 0) + 1;
+    };
+    if(results.length) results.forEach(r => { if(r && !r.ok) pushWrong(r.q, r.pick, r.nw || 0); });
+    else if(Array.isArray(s.blitzFlagged)) s.blitzFlagged.forEach(q => pushWrong(String(q || '').slice(0, 90), null, 0));
+
+    const repeats = wrongs.filter(r => (r.nth || 0) >= 2).length;
+    const wrongN = results.length ? wrongs.length : (s.blitzFlagged || []).length;
+    let notes = '';
+    if(scopeLbl) notes += 'Scope: ' + _postOpEsc(scopeLbl) + '. ';
+    notes += 'Blitz doesn’t ask how sure you were, so wrongs are one list (no confident/hesitant split).';
+    if(needMatch && matched < needMatch) {
+        notes += ' ' + (needMatch - matched) + ' of ' + needMatch + ' wrongs couldn’t be matched to the Blitz bank' +
+            (bank && bank.length ? '' : ' (bank not cached on this device — open Blitz once online)') + ', so their answer/explanation is missing.';
+    }
+    if(!results.length && !(s.blitzFlagged || []).length && wrongN === 0 && !answered) {
+        return '<div style="font-size:0.7rem;opacity:0.85;">No per-question data was saved with this session.</div>';
+    }
+    return '<div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;">' +
+            _debriefChip('SCORE', rate + '%', rate >= 70 ? 'var(--ok)' : '#ffab00') +
+            _debriefChip('ANSWERED', answered) +
+            _debriefChip('PACE', pace + 's/Q') +
+            _debriefChip('WRONG', wrongN, wrongN ? 'var(--err-red)' : null) +
+            _debriefChip('REPEAT WRONGS', repeats, repeats ? 'var(--err-red)' : null) +
+            _debriefChip('CARDS MADE', s.blitzCardsMade || 0, (s.blitzCardsMade || 0) ? 'var(--accent3)' : null) +
+        '</div>' +
+        '<div style="font-size:0.66rem;opacity:0.85;margin-top:10px;text-align:center;line-height:1.45;">' + notes + '</div>' +
+        (wrongs.length
+            ? _postOpSection('✗ WRONG ANSWERS', 'Every wrong from this run — your pick vs the course key, with the channel’s explanation.', 'var(--err-red)', wrongs)
+            : '<div style="text-align:center;margin-top:12px;font-size:0.75rem;color:var(--ok);">✓ No wrongs this run.</div>') +
+        _debriefTopicChips(topicCounts);
 }
 
 // =================== v125: CONSULTANT MEMORY HOOKS ===================
