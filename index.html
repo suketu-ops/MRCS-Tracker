@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>MRCS QBank Tracker Pro Max — v128.7 (exam 13 Jan 2027)</title>
+<title>MRCS QBank Tracker Pro Max — v128.8 (exam 13 Jan 2027)</title>
 <!-- v128.0 recall papers: year-wise exam-recall banks as Drill scopes -->
 <!-- v128.1 blitz voice: ranked natural voices + picker/speed, sentence-chunked speech, answer read-back -->
 <!-- v128.2 blitz undone-only: runs skip questions already answered (toggle) + setup screen redesign -->
@@ -7456,47 +7456,10 @@ function buildHomeLayout() {
   const t = T();
   const phase = document.querySelector('input[name="phase"]:checked').value;
   
-  let html = `<div style="text-align:center; font-weight:700; opacity:0.8; margin-bottom:12px; font-size:0.875rem; text-transform:uppercase; letter-spacing:2px; color:var(--accent2);">Today's ${phase==='1st'?'1st Pass':'Revision'} Targets</div>`;
-  
-  let pTgt = phase==='1st' ? logDay.pp : logDay.rpp;
-  let pAct = phase==='1st' ? logDay.pa : logDay.rpa;
-  let eTgt = phase==='1st' ? logDay.ep : logDay.rep;
-  let eAct = phase==='1st' ? logDay.ea : logDay.rea;
-
-  if(pTgt > 0 || eTgt > 0) {
-      if(pTgt > 0) {
-          const pct = Math.min(100, Math.round((pAct / pTgt) * 100));
-          const overPct = pTgt > 0 ? Math.round((pAct / pTgt) * 100) : 0;
-          const overStr = overPct >= 100 ? `${overPct}% 🏆` : `${overPct}%`;
-          
-          html += `<div class="row" style="justify-content:space-between; margin-bottom:2px;"><div class="dash-lbl" style="margin:0;">Pastest</div><div class="dash-lbl" style="margin:0; font-weight:700;">${pAct} / ${pTgt} (${overStr})</div></div>
-                   <div class="bar-track" style="margin:4px 0 16px; background:${t.barBg};"><div class="bar-fill" style="width:${pct}%; background:${t.accent}"></div></div>`;
-      }
-      if(eTgt > 0) {
-          const pct = Math.min(100, Math.round((eAct / eTgt) * 100));
-          const overPct = eTgt > 0 ? Math.round((eAct / eTgt) * 100) : 0;
-          const overStr = overPct >= 100 ? `${overPct}% 🏆` : `${overPct}%`;
-
-          html += `<div class="row" style="justify-content:space-between; margin-bottom:2px;"><div class="dash-lbl" style="margin:0;">eMRCS</div><div class="dash-lbl" style="margin:0; font-weight:700;">${eAct} / ${eTgt} (${overStr})</div></div>
-                   <div class="bar-track" style="margin:4px 0 8px; background:${t.barBg};"><div class="bar-fill" style="width:${pct}%; background:${t.accent2}"></div></div>`;
-      }
-  } else {
-      html += `<div class="dash-lbl" style="text-align:center; margin:16px 0;">No active weight today.</div>`;
-  }
-  
-  const pGlobalPct = Math.min(100, Math.round((DASH_STATS.ptGlobal / PT_TOTAL) * 100)) || 0;
-  const eGlobalPct = Math.min(100, Math.round((DASH_STATS.emGlobal / EM_TOTAL) * 100)) || 0;
-  
-  html += `
-    <div style="border-top:1px solid rgba(128,128,128,0.2); margin:20px 0 8px; padding-top:16px;">
-        <div class="dash-lbl" style="text-align:center; margin-bottom:12px;">OVERALL PROGRESS</div>
-        <div class="row" style="justify-content:space-between; margin-bottom:2px;"><div class="dash-lbl" style="margin:0;">PT</div><div class="dash-lbl" style="margin:0; font-weight:700;">${DASH_STATS.ptGlobal||0}/${PT_TOTAL} (${pGlobalPct}%)</div></div>
-        <div class="overall-track"><div class="overall-fill" style="width:${pGlobalPct}%; background:${t.accent}"></div></div>
-        <div class="row" style="justify-content:space-between; margin-bottom:2px;"><div class="dash-lbl" style="margin:0;">EM</div><div class="dash-lbl" style="margin:0; font-weight:700;">${DASH_STATS.emGlobal||0}/${EM_TOTAL} (${eGlobalPct}%)</div></div>
-        <div class="overall-track"><div class="overall-fill" style="width:${eGlobalPct}%; background:${t.accent2}"></div></div>
-    </div>
-  `;
-
+  // v128.8: the Pastest/eMRCS "Today's Targets" + "Overall Progress" bars are gone —
+  // goals are question-based now (recalls, CSC drill, Blitz), not per-qbank page counts.
+  // The card keeps the CSC-cycle line (renderCscCycleLine) and the late-night note.
+  let html = '';
   if (displayTodayStr() !== logTodayStr()) {
       html += `<div style="font-size:0.6rem; color:var(--accent2); text-align:center; opacity:0.8; margin-top:8px; font-weight:700;">* LATE NIGHT SESSION: Logged to ${logTodayStr()}</div>`;
   }
