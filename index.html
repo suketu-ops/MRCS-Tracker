@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>MRCS QBank Tracker Pro Max — v128.6 (exam 13 Jan 2027)</title>
+<title>MRCS QBank Tracker Pro Max — v128.7 (exam 13 Jan 2027)</title>
 <!-- v128.0 recall papers: year-wise exam-recall banks as Drill scopes -->
 <!-- v128.1 blitz voice: ranked natural voices + picker/speed, sentence-chunked speech, answer read-back -->
 <!-- v128.2 blitz undone-only: runs skip questions already answered (toggle) + setup screen redesign -->
@@ -4310,10 +4310,44 @@ function getStreak() {
     return streak;
 }
 
+// v128.7: ACTIVE focus clock for drill + Blitz. Before this, both saved
+// usedMin = (finish - start) wall clock, so a drill left open on the phone
+// overnight banked every hour it sat there (18 Dec: 3 drills = ~86h "focus").
+// Now a 1s tick adds time only while the page is visible AND you touched the
+// app in the last ACTIVE_IDLE_MS; each tick adds at most ACTIVE_TICK_CAP_MS,
+// so a suspended tab can't dump its gap in on wake.
+const ACTIVE_IDLE_MS = 180000;     // 3 min with no tap/key/scroll = not studying
+const ACTIVE_TICK_CAP_MS = 2000;
+let _activeLastInput = Date.now();
+['pointerdown','touchstart','keydown','wheel','scroll'].forEach(ev =>
+    document.addEventListener(ev, () => { _activeLastInput = Date.now(); }, { passive: true, capture: true }));
+function _activeTick(obj, paused) {
+    const now = Date.now();
+    const dt = Math.min(Math.max(now - (obj.activeLastTick || now), 0), ACTIVE_TICK_CAP_MS);
+    obj.activeLastTick = now;
+    if(paused || document.hidden || (now - _activeLastInput) > ACTIVE_IDLE_MS) return false;
+    obj.activeMs = (obj.activeMs || 0) + dt;
+    return true;
+}
+// Focus minutes of a saved session. Drill/Blitz sessions saved before v128.7
+// hold wall-clock time, so they're capped at LEGACY_MAX_MIN_PER_Q per answered
+// question (display-only; the stored row is untouched).
+const LEGACY_MAX_MIN_PER_Q = 2;
+function _isWallClockSession(s) {
+    if(!s || s.focusClock === 'active') return false;
+    return s.sessionType === 'reclear' || s.sessionType === 'blitz' ||
+           typeof s.reclearRate === 'number' || typeof s.blitzRate === 'number';
+}
+function sessionFocusMin(s) {
+    const m = parseInt(s && s.usedMin) || 0;
+    if(!_isWallClockSession(s)) return m;
+    return Math.min(m, Math.max(1, (parseInt(s.done) || 0) * LEGACY_MAX_MIN_PER_Q));
+}
+
 function getFocusedTimeToday() {
     const lts = logTodayStr();
     return sessions.filter(s => getSessionLogDateStr(s.date) === lts)
-                   .reduce((sum, s) => sum + (parseInt(s.usedMin) || 0), 0);
+                   .reduce((sum, s) => sum + sessionFocusMin(s), 0);
 }
 
 function buildDefaultArray() {
@@ -8655,10 +8689,12 @@ function _rcStartSessionClock() {
     const btn = document.getElementById('rc-pause-btn');
     if(btn) { btn.textContent = '⏸ Pause'; btn.classList.remove('paused'); }
     _rcSessionIv = setInterval(() => {
-        if(!reclearSession || _rcSessionPaused) return;
-        const now = Date.now();
-        reclearSession.elapsedMs = (reclearSession.elapsedMs || 0) + (now - reclearSession.lastTickMs);
-        reclearSession.lastTickMs = now;
+        if(!reclearSession) return;
+        // v128.7: active time only (visible + touched in the last 3 min, ≤2s per tick)
+        const t = { activeMs: reclearSession.elapsedMs || 0, activeLastTick: reclearSession.lastTickMs };
+        _activeTick(t, _rcSessionPaused);
+        reclearSession.elapsedMs = t.activeMs;
+        reclearSession.lastTickMs = t.activeLastTick;
         _rcRenderSidebar();
     }, 1000);
     _rcRenderSidebar();
@@ -8834,10 +8870,13 @@ function _reclearFinish() {
     const answered = s.correct + s.wrong;
     const rate = answered > 0 ? Math.round((s.correct / answered) * 100) : 0;
     const now = Date.now();
-    const usedMin = Math.max(1, Math.round((now - s.startIso) / 60000));
+    // v128.7: active time, not (now - start) — see ACTIVE_IDLE_MS
+    const activeSec = Math.round((s.elapsedMs || 0) / 1000);
+    const usedMin = Math.max(1, Math.round(activeSec / 60));
     const newSession = {
         date: new Date().toISOString(), phase: 'REV', qbank: 'PT',
         totalMin: usedMin, totalQs: s.items.length, usedMin: usedMin,
+        focusClock: 'active', activeSec: activeSec,
         done: answered, score: rate,
         breaks: 0, breakSecs: 0, breakLog: {},
         startIso: s.startIso, endIso: now,
@@ -9545,8 +9584,10 @@ function startBlitzSession() {
 
 function _blitzRenderClock() {
     const s = blitzSession; const el = $('blitz-elapsed');
-    if(!s || !el) return;
-    const secs = Math.floor((Date.now() - s.startTs) / 1000);
+    if(!s) return;
+    _activeTick(s, false);   // v128.7: active time only
+    if(!el) return;
+    const secs = Math.floor((s.activeMs || 0) / 1000);
     el.textContent = Math.floor(secs / 60) + ':' + String(secs % 60).padStart(2, '0');
 }
 
@@ -9742,12 +9783,14 @@ function blitzEnd() {
     if(answered === 0) { blitzSession = null; show('v-setup'); applyTheme(); return; }
     const rate = Math.round((s.correct / answered) * 100);
     const now = Date.now();
-    const usedMin = Math.max(1, Math.round((now - s.startTs) / 60000));
+    const activeSec = Math.round((s.activeMs || 0) / 1000);   // v128.7
+    const usedMin = Math.max(1, Math.round(activeSec / 60));
     // Standard session pipeline — appears in history, syncs via mrcs_sessions;
     // unknown fields fold into .extra exactly like the drill's do.
     const newSession = {
         date: new Date().toISOString(), phase: 'REV', qbank: 'PT',
         totalMin: usedMin, totalQs: answered, usedMin: usedMin,
+        focusClock: 'active', activeSec: activeSec,
         done: answered, score: rate,
         breaks: 0, breakSecs: 0, breakLog: {},
         startIso: s.startTs, endIso: now,
@@ -9771,7 +9814,7 @@ function blitzEnd() {
 function _blitzRenderDebrief(s, rate, answered, usedMin) {
     $('blitz-run').style.display = 'none';
     const d = $('blitz-debrief');
-    const pace = answered ? Math.round((Date.now() - s.startTs) / 1000 / answered) : 0;
+    const pace = answered ? Math.round((s.activeMs || 0) / 1000 / answered) : 0;
     const wrongs = s.perQ.filter(r => !r.ok);
     let html = '<div class="dash-lbl" style="text-align:center;">⚡ BLITZ DEBRIEF</div>' +
         '<div class="blitz-debrief-card">' +
@@ -10729,7 +10772,7 @@ function showHistoryView() {
         return `<div class="hist-row clickable" style="position:relative;">
             <span onclick="openSessionSummary(${realIdx})" style="flex:1;display:flex;justify-content:space-between;align-items:center;gap:8px;">
                 <span class="hist-date">${ds} <span style="font-size:0.6rem;opacity:0.5;background:${T().barBg};padding:2px 4px;border-radius:4px;">${s.phase||'1ST'} ${s.qbank||'PT'}</span></span>
-                <span>${s.done||0}/${s.totalQs||120} (${s.usedMin||0}m)</span>
+                <span>${s.done||0}/${s.totalQs||120} (${sessionFocusMin(s)}m)</span>
                 <span style="font-weight:700;color:${scCol}">${s.score?s.score+'%':'0%'}</span>
             </span>
             <span onclick="event.stopPropagation(); deleteSession(${realIdx})" style="cursor:pointer;opacity:0.3;font-size:0.7rem;padding:4px 8px;margin-left:4px;" title="Delete">\u2717</span>
@@ -10757,7 +10800,7 @@ function showHistoryView() {
         const dailyTime = {};
         validSessions.forEach(s => {
             const ds = getSessionLogDateStr(s.date || new Date().toISOString());
-            dailyTime[ds] = (dailyTime[ds] || 0) + (Number(s.usedMin) || 0);
+            dailyTime[ds] = (dailyTime[ds] || 0) + sessionFocusMin(s);
         });
         
         const tLabels = []; const tData = []; const dIter = getAdjustedDate();
@@ -14409,9 +14452,10 @@ function openSessionSummary(idx) {
     
     $('ss-score').textContent = score + '%'; $('ss-score').style.color = scCol;
     $('ss-qs').textContent = `${s.done || 0}/${s.totalQs || 0}`;
-    $('ss-time').textContent = `${s.usedMin || 0}m`;
+    const _ssMin = sessionFocusMin(s);   // v128.7
+    $('ss-time').textContent = `${_ssMin}m`;
 
-    const actPace = s.done > 0 ? (s.usedMin / s.done) : 0;
+    const actPace = s.done > 0 ? (_ssMin / s.done) : 0;
     const tgtPace = s.totalQs > 0 ? (s.totalMin / s.totalQs) : 0;
 
     $('ss-pace').textContent = actPace ? actPace.toFixed(1) + 'm / Q' : '--';
@@ -14427,7 +14471,7 @@ function openSessionSummary(idx) {
     $('ss-pace-comment').textContent = paceComment;
 
     const bSecs = s.breakSecs || 0;
-    const fSecs = (s.usedMin || 0) * 60;
+    const fSecs = _ssMin * 60;
     const tSecs = fSecs + bSecs;
     
     if(tSecs > 0) {
@@ -14557,7 +14601,7 @@ function renderHomeHeatmap() {
         const ds = String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0')+'/'+String(d.getFullYear()).slice(2);
         const row = TRACKER_DATA.find(r => r.d === ds);
         const done = row ? ((parseInt(row.pa)||0) + (parseInt(row.ea)||0) + (parseInt(row.rpa)||0) + (parseInt(row.rea)||0)) : 0;
-        const focusMin = sessions.filter(s => getSessionLogDateStr(s.date) === ds).reduce((sum,s) => sum + (parseInt(s.usedMin)||0), 0);
+        const focusMin = sessions.filter(s => getSessionLogDateStr(s.date) === ds).reduce((sum,s) => sum + sessionFocusMin(s), 0);
         let intensity = done > 0 ? Math.min(1, done / 150) : 0;
         const cell = document.createElement('div'); cell.className = 'hm-cell';
         if(done > 0) {
@@ -14650,7 +14694,7 @@ function renderHeatmap() {
         const ds = String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0')+'/'+String(d.getFullYear()).slice(2);
         const row = TRACKER_DATA.find(r => r.d === ds);
         const done = row ? ((parseInt(row.pa)||0) + (parseInt(row.ea)||0) + (parseInt(row.rpa)||0) + (parseInt(row.rea)||0)) : 0;
-        const focusMin = sessions.filter(s => getSessionLogDateStr(s.date) === ds).reduce((sum,s) => sum + (parseInt(s.usedMin)||0), 0);
+        const focusMin = sessions.filter(s => getSessionLogDateStr(s.date) === ds).reduce((sum,s) => sum + sessionFocusMin(s), 0);
         
         let intensity = 0;
         if(done > 0) intensity = Math.min(1, done / 150);
@@ -15088,7 +15132,7 @@ function generateProgressCard() {
 
     const streak=getStreak(), scored=sessions.filter(s=>s.score>0);
     const avg=scored.length?Math.round(scored.reduce((a,s)=>a+s.score,0)/scored.length):0;
-    const tot=sessions.length, focM=sessions.reduce((a,s)=>a+(parseInt(s.usedMin)||0),0), fH=Math.floor(focM/60), fM=focM%60;
+    const tot=sessions.length, focM=sessions.reduce((a,s)=>a+sessionFocusMin(s),0), fH=Math.floor(focM/60), fM=focM%60;
     function stat(x,y,v,l,c){ctx.font='900 30px "Bebas Neue"';ctx.fillStyle=c;ctx.textAlign='center';ctx.fillText(v,x,y);ctx.font='600 8px "DM Sans"';ctx.fillStyle=isDark?'#ffffff33':'#00000033';ctx.fillText(l,x,y+12);}
     stat(w*.15,130,streak+'d','STREAK',ac2); stat(w*.38,130,avg+'%','AVG SCORE',t.alertOk||'#4ade80');
     stat(w*.62,130,String(tot),'SESSIONS',isDark?'#ffffffbb':'#000000bb'); stat(w*.85,130,fH+'h'+fM+'m','FOCUS',isDark?'#ffffffbb':'#000000bb');
@@ -15147,7 +15191,7 @@ function generateSessionReport() {
     ctx.font='700 10px "DM Sans"'; ctx.fillStyle=sCol+'88'; ctx.fillText(score>=75?'EXCELLENT':score>=65?'SOLID':score>=50?'NEEDS WORK':'CRITICAL',w/2,110);
     ctx.fillStyle=isDark?'#ffffff08':'#00000008'; ctx.fillRect(24,120,w-48,1);
 
-    const done=s.done||0,total=s.totalQs||0,usedMin=s.usedMin||0,breaks=s.breaks||0,pace=done>0?(usedMin/done).toFixed(1):'--';
+    const done=s.done||0,total=s.totalQs||0,usedMin=sessionFocusMin(s),breaks=s.breaks||0,pace=done>0?(usedMin/done).toFixed(1):'--';
     function stat(x,y,v,l,c){ctx.font='900 26px "Bebas Neue"';ctx.fillStyle=c;ctx.textAlign='center';ctx.fillText(v,x,y);ctx.font='600 8px "DM Sans"';ctx.fillStyle=isDark?'#ffffff33':'#00000033';ctx.fillText(l,x,y+12);}
     stat(w*.17,155,done+'/'+total,'QUESTIONS',isDark?'#ffffffcc':'#000000cc'); stat(w*.39,155,usedMin+'m','DURATION',isDark?'#ffffffcc':'#000000cc');
     stat(w*.61,155,pace+'m','PER Q',isDark?'#ffffffcc':'#000000cc'); stat(w*.83,155,String(breaks),'BREAKS',isDark?'#ffffffcc':'#000000cc');
@@ -18406,7 +18450,9 @@ function _blitzDebriefBodyHtml(s, bank) {
     const results = Array.isArray(s.blitzResults) ? s.blitzResults : [];
     const answered = s.blitzAnswered || s.done || results.length;
     const rate = typeof s.blitzRate === 'number' ? s.blitzRate : (typeof s.score === 'number' ? s.score : 0);
-    const usedSec = (s.endIso && s.startIso) ? Math.round((Number(s.endIso) - Number(s.startIso)) / 1000) : (s.usedMin || 0) * 60;
+    // v128.7: active seconds when recorded; older rows = wall clock capped like sessionFocusMin
+    const _wallSec = (s.endIso && s.startIso) ? Math.round((Number(s.endIso) - Number(s.startIso)) / 1000) : Infinity;
+    const usedSec = (typeof s.activeSec === 'number') ? s.activeSec : Math.min(_wallSec, sessionFocusMin(s) * 60);
     const pace = answered ? Math.round(usedSec / answered) : 0;
     let scopeLbl = '';
     try { scopeLbl = s.blitzScope ? _blitzScopeLabel(s.blitzScope) : ''; } catch(e) { scopeLbl = s.blitzScope || ''; }
