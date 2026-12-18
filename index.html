@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>MRCS QBank Tracker Pro Max — v128.5 (exam 13 Jan 2027)</title>
+<title>MRCS QBank Tracker Pro Max — v128.6 (exam 13 Jan 2027)</title>
 <!-- v128.0 recall papers: year-wise exam-recall banks as Drill scopes -->
 <!-- v128.1 blitz voice: ranked natural voices + picker/speed, sentence-chunked speech, answer read-back -->
 <!-- v128.2 blitz undone-only: runs skip questions already answered (toggle) + setup screen redesign -->
@@ -11279,16 +11279,21 @@ const SRS_LAPSE_NEW_INTERVAL_RATIO = 0.30;  // how much of old interval survives
 const SRS_LEECH_THRESHOLD    = 8;           // lapses before flagging as leech
 const SRS_FUZZ_PCT           = 0.05;        // ±5% on intervals 8d+
 const SRS_DEFAULT_MAX_INTERVAL_DAYS = 180;  // safety net if no exam date set
+// v128.6: exam-cram cap, kept in step with the Anki "MRCS Part A" preset
+// (Maximum interval = 7 days, set 18 Dec 2026). Raise both after the exam.
+const SRS_CRAM_MAX_INTERVAL_DAYS = 7;
 
-// Compute the maximum allowed interval. Caps at days-to-exam if user has set
-// EXAM_DATE; otherwise uses the safety default.
+// Compute the maximum allowed interval: the cram cap, tightened further to
+// days-to-exam when the exam is closer than that. A passed exam date no longer
+// collapses every interval to 1 day (pre-v128.6 behaviour).
 function srsMaxIntervalDays() {
+    let cap = SRS_DEFAULT_MAX_INTERVAL_DAYS;
     if(typeof EXAM_DATE !== 'undefined' && EXAM_DATE) {
         const now = new Date(); now.setHours(0,0,0,0);
-        const days = Math.max(1, Math.ceil((EXAM_DATE - now) / (1000 * 60 * 60 * 24)));
-        return days;
+        const days = Math.ceil((EXAM_DATE - now) / (1000 * 60 * 60 * 24));
+        if(days >= 1) cap = Math.min(cap, days);
     }
-    return SRS_DEFAULT_MAX_INTERVAL_DAYS;
+    return Math.min(cap, SRS_CRAM_MAX_INTERVAL_DAYS);
 }
 
 // Apply ±5% fuzz to an interval. Days <2.5 get no fuzz (too noisy).
