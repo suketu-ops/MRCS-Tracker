@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>MRCS QBank Tracker Pro Max — v128.8 (exam 13 Jan 2027)</title>
+<title>MRCS QBank Tracker Pro Max — v128.9 (exam 13 Jan 2027)</title>
 <!-- v128.0 recall papers: year-wise exam-recall banks as Drill scopes -->
 <!-- v128.1 blitz voice: ranked natural voices + picker/speed, sentence-chunked speech, answer read-back -->
 <!-- v128.2 blitz undone-only: runs skip questions already answered (toggle) + setup screen redesign -->
@@ -9281,6 +9281,9 @@ let _blitzVoiceName = localStorage.getItem('mrcs-blitz-voice-name') || '';
 let _blitzRate = (function(){ const r = parseFloat(localStorage.getItem('mrcs-blitz-rate') || '1'); return (isNaN(r) || r < 0.5 || r > 2) ? 1 : r; })();
 let _blitzReadback = localStorage.getItem('mrcs-blitz-readback') || 'answer';   // answer | why | off
 let _blitzSpeakGen = 0;
+const _blitzBadVoices = {};   // v128.9: names that produced no speech this page load
+let _blitzUtterRefs = [];     // v128.9: keep utterances alive (GC drops onend/onstart)
+const _blitzIsIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 let _blitzAwaitSpeech = false;   // answer read-back playing; auto-advance countdown waits for it
 const BLITZ_RATES = [0.9, 1, 1.1, 1.25, 1.4];
 const _BLITZ_NOVELTY = /albert|bad news|bahh|bells|boing|bubbles|cellos|good news|jester|organ|superstar|trinoids|whisper|wobble|zarvox|\bfred\b|junior|ralph|kathy|eddy|\bflo\b|grandma|grandpa|\breed\b|rocko|sandy|shelley/i;
@@ -9296,7 +9299,8 @@ function _blitzVoiceScore(v) {
     if(/premium/i.test(id)) sc += 60;
     else if(/enhanced/i.test(id)) sc += 50;
     if(/natural|neural/i.test(id)) sc += 55;
-    if(/siri/i.test(id)) sc += 45;
+    if(/siri/i.test(id)) return -1;   // v128.9: WebKit lists Siri voices but they play silence in Safari
+    if(_blitzBadVoices[name]) return -1;   // v128.9: voice that never started on this device
     if(/google/i.test(id)) sc += 35;
     if(/daniel|serena|kate|arthur|martha|stephanie|sonia|libby|ryan|oliver|jamie|maisie|thomas/i.test(name)) sc += 10;
     if(v.localService === false) sc += 3;
@@ -9315,7 +9319,7 @@ function _blitzPickVoice() {
     if(!('speechSynthesis' in window)) return null;
     if(_blitzVoiceName) {
         const m = (speechSynthesis.getVoices() || []).find(v => v.name === _blitzVoiceName);
-        if(m) return (_blitzVoice = m);
+        if(m && !/siri/i.test(m.name) && !_blitzBadVoices[m.name]) return (_blitzVoice = m);
     }
     _blitzVoice = _blitzVoiceList()[0] || null;
     return _blitzVoice;
@@ -9374,22 +9378,45 @@ function _blitzSpeak(text, onDone) {
     let fired = false;
     const done = () => { if(fired || gen !== _blitzSpeakGen) return; fired = true; if(onDone) onDone(); };
     if(!_blitzVoiceOn || !('speechSynthesis' in window) || !text) { done(); return; }
-    try {
-        speechSynthesis.cancel();
-        const chunks = _blitzChunks(_blitzSpeechText(text));
-        if(!chunks.length) { done(); return; }
-        const v = _blitzPickVoice();
+    let chunks;
+    try { chunks = _blitzChunks(_blitzSpeechText(text)); } catch(e) { done(); return; }
+    if(!chunks.length) { done(); return; }
+    // v128.9 (iOS Safari): speak() straight after cancel() is silently dropped, and
+    // the engine can sit "paused" after the tab was backgrounded. Only cancel when
+    // something is actually queued, then give WebKit a beat before speaking.
+    const ss = speechSynthesis;
+    const busy = ss.speaking || ss.pending;
+    try { if(busy) ss.cancel(); ss.resume(); } catch(e) {}
+    let started = false;
+    const queue = (useVoice) => {
+        if(gen !== _blitzSpeakGen) return;
+        const v = useVoice ? _blitzPickVoice() : null;
+        _blitzUtterRefs = [];
         chunks.forEach((c, i) => {
             const u = new SpeechSynthesisUtterance(c);
             if(v) { u.voice = v; u.lang = v.lang; } else u.lang = 'en-GB';
             u.rate = _blitzRate;
             u.pitch = 1;
-            if(i === chunks.length - 1) { u.onend = done; u.onerror = done; }
-            speechSynthesis.speak(u);
+            u.volume = 1;
+            if(i === 0) u.onstart = () => { started = true; };
+            if(i === chunks.length - 1) { u.onend = done; u.onerror = () => { if(!started && useVoice && v) return; done(); }; }
+            _blitzUtterRefs.push(u);
+            try { ss.speak(u); } catch(e) {}
         });
-        // some engines drop onend (iOS backgrounding, Chrome network voices)
-        setTimeout(done, Math.round(chunks.join(' ').length * 80 / _blitzRate) + 2500);
-    } catch(e) { done(); }
+        // v128.9: a listed-but-unusable voice plays nothing and never fires onstart.
+        // Retry once on the default English voice and stop picking that one.
+        if(useVoice && v) setTimeout(() => {
+            if(started || gen !== _blitzSpeakGen) return;
+            _blitzBadVoices[v.name] = true; _blitzVoice = null;
+            try { ss.cancel(); } catch(e) {}
+            setTimeout(() => queue(false), 120);
+            try { _blitzRenderVoiceControls(); } catch(e) {}
+        }, 1800);
+    };
+    if(busy && _blitzIsIOS) setTimeout(() => queue(true), 120);
+    else queue(true);
+    // some engines drop onend (iOS backgrounding, Chrome network voices)
+    setTimeout(done, Math.round(chunks.join(' ').length * 80 / _blitzRate) + 4500);
 }
 function _blitzSpeechStop() {
     _blitzSpeakGen++;
@@ -9530,9 +9557,11 @@ function startBlitzSession() {
     if(!_blitzPool || !_blitzPool.length) return;
     const runPool = _blitzRunPool();
     if(!runPool.length) { _blitzRenderStart(); return; }
-    // iOS unlocks speech only inside a user gesture — this click is it.
+    // iOS unlocks speech only inside a user gesture — this click is it. v128.9: the
+    // first question is spoken synchronously below, inside this same tap; the old
+    // silent ' ' warm-up got cancelled by it, and speak-after-cancel is dropped on iOS.
     if(_blitzVoiceOn && ('speechSynthesis' in window)) {
-        try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch(e) {}
+        try { speechSynthesis.resume(); } catch(e) {}
     }
     const ordered = _blitzIsDay(_blitzScope) ? runPool.slice() : drillOrderQueue(runPool);   // v127.1: day = posting order; v128.2: undone filter
     const items = ordered.map(it => Object.assign({}, it));   // fresh copies: _recorded etc. per session
