@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>MRCS QBank Tracker Pro Max — v128.11 (exam 13 Jan 2027)</title>
+<title>MRCS QBank Tracker Pro Max — v128.12 (exam 13 Jan 2027)</title>
 <!-- v128.0 recall papers: year-wise exam-recall banks as Drill scopes -->
 <!-- v128.1 blitz voice: ranked natural voices + picker/speed, sentence-chunked speech, answer read-back -->
 <!-- v128.2 blitz undone-only: runs skip questions already answered (toggle) + setup screen redesign -->
@@ -1470,7 +1470,7 @@
         flex-shrink:0; width:24px; text-align:center;
         color:var(--accent2);
     }
-    .rc-opt.selected { border-color:var(--accent2); background:rgba(0,242,254,0.10); }
+    .rc-opt.selected { border-color:var(--accent2); background:rgba(0,242,254,0.18); box-shadow:0 0 0 1.5px var(--accent2) inset; }   /* v128.12: clearer pick */
     .rc-opt.selected .rc-opt-letter { color:var(--accent2); }
     /* Reveal-state styling — layered on top of selection state */
     .rc-opt.correct { border-color:#4ade80; background:rgba(74,222,128,0.12); }
@@ -1632,7 +1632,8 @@
         .fc-mini-card:hover, .clickable:hover, .hm-cell:hover, .rc-conf-btn:hover, .srs-btn:hover,
         .scratch-chip:hover, .fc-add-btn:hover, .gallery-exam-badge:hover, .th-dot:hover,
         .postop-fact-tile:hover, .theme-option:hover { transform: none; }
-        .rc-opt:hover { border-color: rgba(255,255,255,0.18); background: rgba(255,255,255,0.03); }
+        /* v128.12: never override a picked/graded option (iOS keeps :hover on the tapped one) */
+        .rc-opt:not(.selected):not(.correct):not(.wrong-pick):hover { border-color: rgba(255,255,255,0.18); background: rgba(255,255,255,0.03); }
         .clickable:hover { background: transparent; }
         .menu-opt:hover, .gallery-tool-item:hover { background: transparent; color: inherit; }
     }
@@ -18159,7 +18160,7 @@ function showPostOpReview(snap, isReplay) {
     overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.88);z-index:99998;display:flex;align-items:center;justify-content:center;padding:14px;';
     overlay.onclick = (e) => { if(e.target === overlay) closePostOpReview(); };
     const box = document.createElement('div');
-    box.style.cssText = 'background:#1c0028;border:2px solid var(--accent2);border-radius:16px;padding:16px;max-width:560px;width:100%;max-height:88vh;overflow-y:auto;';
+    box.style.cssText = 'background:#1c0028;color:#f4eefb;border:2px solid var(--accent2);border-radius:16px;padding:16px;max-width:560px;width:100%;max-height:88vh;max-height:calc(100dvh - 28px);overflow-y:auto;overscroll-behavior:contain;';   // v128.12: own text colour — the box is always dark, the theme fg may not be
     box.innerHTML =
         '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">' +
             '<div style="font-family:\'Bebas Neue\',sans-serif;font-size:1.5rem;letter-spacing:2px;color:var(--accent2);">🧾 POST-OP REVIEW</div>' +
