@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>MRCS QBank Tracker Pro Max — v128.10 (exam 13 Jan 2027)</title>
+<title>MRCS QBank Tracker Pro Max — v128.11 (exam 13 Jan 2027)</title>
 <!-- v128.0 recall papers: year-wise exam-recall banks as Drill scopes -->
 <!-- v128.1 blitz voice: ranked natural voices + picker/speed, sentence-chunked speech, answer read-back -->
 <!-- v128.2 blitz undone-only: runs skip questions already answered (toggle) + setup screen redesign -->
@@ -377,6 +377,9 @@
     .modal-overlay > .modal-content { transform: scale(0.97) translateY(8px); transition: transform 0.26s var(--ease-spring); }
     .modal-overlay.active > .modal-content { transform: none; }
     .modal-content { background: #111; border: 2px solid var(--accent); border-radius: 16px; padding: 24px; width: 90%; max-width: 800px; display: flex; flex-direction: column; gap: 16px; position: relative; }
+    /* v128.11: pop-ups taller than the screen scroll inside themselves (the Drill setup grew past an iPhone screen and was stuck: overlay is fixed, html/body don't scroll) */
+    .modal-content { max-height: calc(100% - 24px); max-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 24px); overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+    .modal-content > * { flex-shrink: 0; }
 
     /* === STEP 1: New Attempt Wizard === */
     #attempt-wizard .modal-content { max-width: 460px; gap: 14px; text-align: left; }
