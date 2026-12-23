@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>MRCS QBank Tracker Pro Max — v129.0 (exam 13 Jan 2027)</title>
+<title>MRCS QBank Tracker Pro Max — v129.1 (exam 13 Jan 2027)</title>
 <!-- v128.0 recall papers: year-wise exam-recall banks as Drill scopes -->
 <!-- v128.1 blitz voice: ranked natural voices + picker/speed, sentence-chunked speech, answer read-back -->
 <!-- v128.2 blitz undone-only: runs skip questions already answered (toggle) + setup screen redesign -->
@@ -66,6 +66,24 @@
     .split-layout { display: flex; flex-direction: row; gap: 32px; width: 100%; align-items: flex-start; }
     .col { flex: 1; display: flex; flex-direction: column; gap: 16px; width: 100%; }
     @media(max-width: 800px) { .split-layout { flex-direction: column; gap: 16px; } }
+
+    /* v129.1: Home = today bar on top, study buttons at the head of the right column.
+       On phones there is one column, so the buttons go straight under the bar. */
+    #today-bar { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 2px 28px; width: 100%; padding: 10px 16px; margin-bottom: 16px; border: 1.5px solid color-mix(in srgb, var(--fg, #fff) 25%, transparent); border-radius: 14px; background: color-mix(in srgb, var(--fg, #fff) 4%, transparent); color: var(--fg, inherit); }
+    #today-bar .tb-lbl { font-size: 0.7rem; letter-spacing: 2px; text-transform: uppercase; opacity: 0.72; }
+    #today-bar .tb-item { font-size: 0.85rem; white-space: nowrap; }
+    #today-bar b { font-family: 'JetBrains Mono', monospace; font-size: 1.35rem; font-weight: 700; margin-right: 5px; font-variant-numeric: tabular-nums; }
+    #home-actions { display: flex; flex-direction: column; gap: 10px; width: 100%; }
+    #home-actions .btn-soft { border-color: color-mix(in srgb, var(--fg, #fff) 25%, transparent) !important; }
+    #v-setup .split-layout > .col { min-width: 0; }
+    @media(max-width: 1100px) { #v-setup .split-layout > .col > .row { flex-wrap: wrap; } }
+    #v-setup .split-layout > .col > .row > div { min-width: 0; }
+    @media(max-width: 800px) {
+        #today-bar { gap: 2px 18px; margin-bottom: 12px; }
+        #v-setup .split-layout { align-items: stretch; }
+        #v-setup .split-layout > .col { display: contents; }
+        #home-actions { order: -1; }
+    }
     
     /* V103: iPad landscape (≤1366px landscape, ≥1024px wide) — 50-50 home columns */
     @media (orientation: landscape) and (min-width: 1024px) and (max-width: 1366px) {
@@ -2071,6 +2089,7 @@
   </div>
 
   <div id="v-setup" class="view active">
+    <div id="today-bar" role="status"><span class="tb-lbl">Today</span><span class="tb-item"><b id="tb-qs">0</b><span id="tb-qs-lbl">questions</span></span><span class="tb-item"><b id="tb-time">0m</b>studied</span></div>
     <div class="split-layout">
         <div class="col">
             <div id="morning-zone" style="display:none;text-align:center;margin-bottom:8px;">
@@ -2136,7 +2155,7 @@
             <div class="row" style="justify-content:center;margin-top:4px;">
                 <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:0.75rem;opacity:0.8;">
                     <input type="checkbox" id="silent-mode" style="width:18px;height:18px;accent-color:var(--accent);">
-                    <span>🔇 Silent Session (exam conditions)</span>
+                    <span>🔇 Silent Session (exam conditions) <span id="silent-today" style="opacity:0.8;"></span></span>
                 </label>
             </div>
             <div class="row">
@@ -2150,14 +2169,16 @@
             <!-- v126: one prominent action per view (buttons.md) — the mission (drill)
                  wears the theme's primary style; peers go quiet. Subcaptions replace
                  the old three-line mono legend. -->
-            <button class="btn btn-big" id="btn-reclear" onclick="openReclearWizard()" style="margin-top:8px;">🎯 Drill Questions<span class="btn-sub">real questions in-app · CSC + all domains</span></button>
-            <button class="btn btn-big btn-soft" id="btn-wrongs" onclick="openWrongs()" style="margin-top:8px;">✗ Wrongs<span class="btn-sub" id="btn-wrongs-sub">every question you’ve missed</span></button>
-            <button class="btn btn-big btn-soft" id="btn-blitz" onclick="openBlitz()" style="margin-top:8px;">⚡ Blitz<span class="btn-sub">daily-quiz bank · rapid-fire, read aloud</span></button>
             <button class="btn btn-big btn-soft" id="btn-go" style="margin-top:8px;">▶ Start Session<span class="btn-sub">timer for your own QBank · PasTest / eMRCS</span></button>
-            <button class="btn btn-big btn-soft" onclick="window.open('simulator.html','_blank')" style="margin-top:8px;">📝 Exam Simulator<span class="btn-sub">timed Pearson VUE-style mock · 2367 Qs</span></button>
         </div>
         
         <div class="col" style="justify-content:center;">
+            <div id="home-actions">
+            <button class="btn btn-big" id="btn-reclear" onclick="openReclearWizard()">🎯 Drill Questions<span class="btn-sub">real questions in-app · CSC + all domains</span></button>
+            <button class="btn btn-big btn-soft" id="btn-blitz" onclick="openBlitz()">⚡ Blitz<span class="btn-sub">daily-quiz bank · rapid-fire, read aloud</span></button>
+            <button class="btn btn-big btn-soft" id="btn-wrongs" onclick="openWrongs()">✗ Wrongs<span class="btn-sub" id="btn-wrongs-sub">every question you’ve missed</span></button>
+            <button class="btn btn-big btn-soft" onclick="window.open('simulator.html','_blank')">📝 Exam Simulator<span class="btn-sub">timed Pearson VUE-style mock · 2367 Qs</span></button>
+            </div>
             <div id="micro-quiz-gate" style="display:none;text-align:center;padding:12px;border-radius:12px;border:1.5px solid var(--accent);background:rgba(128,128,128,0.05);margin-bottom:8px;">
                 <div style="font-size:0.7rem;font-weight:700;color:var(--accent);margin-bottom:8px;">🧠 MORNING BRAIN ACTIVATION</div>
                 <div id="mq-card" style="font-family:'Bebas Neue',sans-serif;font-size:1.3rem;color:var(--accent2);margin-bottom:4px;"></div>
@@ -4386,7 +4407,25 @@ function _activeTick(obj, paused) {
     obj.activeLastTick = now;
     if(paused || document.hidden || (now - _activeLastInput) > ACTIVE_IDLE_MS) return false;
     obj.activeMs = (obj.activeMs || 0) + dt;
+    _todayActiveAdd(dt);
     return true;
+}
+// v129.1: today's active drill/Blitz time on this device, kept outside the session
+// so a run closed without Stop (no session saved) still shows in the today bar.
+const TODAY_ACTIVE_KEY = 'mrcs-today-active';
+let _todayActivePending = 0;
+function _todayActiveMs() {
+    try { const o = JSON.parse(localStorage.getItem(TODAY_ACTIVE_KEY) || 'null'); return (o && o.d === logTodayStr() && o.ms) || 0; } catch(e) { return 0; }
+}
+function _todayActiveFlush() {
+    if(!_todayActivePending) return;
+    const ms = _todayActiveMs() + _todayActivePending;
+    _todayActivePending = 0;
+    try { localStorage.setItem(TODAY_ACTIVE_KEY, JSON.stringify({ d: logTodayStr(), ms: ms })); } catch(e) {}
+}
+function _todayActiveAdd(dt) {
+    _todayActivePending += dt;
+    if(_todayActivePending >= 5000) _todayActiveFlush();
 }
 // Focus minutes of a saved session. Drill/Blitz sessions saved before v128.7
 // hold wall-clock time, so they're capped at LEGACY_MAX_MIN_PER_Q per answered
@@ -4408,6 +4447,45 @@ function getFocusedTimeToday() {
     return sessions.filter(s => getSessionLogDateStr(s.date) === lts)
                    .reduce((sum, s) => sum + sessionFocusMin(s), 0);
 }
+
+// v129.1: today's questions and minutes (study day rolls over at 6am, like the log).
+// Drill/Blitz: whichever is higher, saved sessions or what was actually answered/timed,
+// because closing a run without Stop saves no session. Everything else: saved sessions.
+function todayTally() {
+    const day = logTodayStr();
+    const all = sessions.slice();
+    // the Exam Simulator runs in its own tab and writes straight to localStorage
+    try {
+        const have = new Set(all.map(s => s && s.startIso));
+        JSON.parse(localStorage.getItem(SK_SESS) || '[]').forEach(s => { if(s && !have.has(s.startIso)) all.push(s); });
+    } catch(e) {}
+    let appQ = 0, appSec = 0, otherQ = 0, otherSec = 0;
+    all.forEach(s => {
+        if(!s || getSessionLogDateStr(s.date) !== day) return;
+        const q = parseInt(s.done) || 0;
+        const sec = typeof s.activeSec === 'number' ? s.activeSec : sessionFocusMin(s) * 60;
+        if(s.sessionType === 'reclear' || s.sessionType === 'blitz') { appQ += q; appSec += sec; }
+        else { otherQ += q; otherSec += sec; }
+    });
+    let answered = 0;
+    Object.values(DRILL_HISTORY).forEach(h => { if(h && h.last && getSessionLogDateStr(h.last) === day) answered++; });
+    _todayActiveFlush();
+    const sec = Math.max(appSec, _todayActiveMs() / 1000) + otherSec + getTodayFCFocus() * 60;
+    return { qs: Math.max(appQ, answered) + otherQ, min: sec > 0 ? Math.max(1, Math.round(sec / 60)) : 0 };
+}
+function renderTodayBar() {
+    if(!$('tb-qs')) return;
+    const t = todayTally(), h = Math.floor(t.min / 60);
+    $('tb-qs').textContent = t.qs;
+    $('tb-qs-lbl').textContent = t.qs === 1 ? 'question' : 'questions';
+    $('tb-time').textContent = h ? h + 'h ' + (t.min % 60) + 'm' : t.min + 'm';
+}
+function _todayBarRefresh() {
+    if(!document.hidden && $('v-setup') && $('v-setup').classList.contains('active')) { try { renderTodayBar(); } catch(e) {} }
+}
+document.addEventListener('visibilitychange', () => { if(document.hidden) _todayActiveFlush(); else _todayBarRefresh(); });
+window.addEventListener('pagehide', _todayActiveFlush);
+window.addEventListener('storage', e => { if(e.key === SK_SESS) _todayBarRefresh(); });
 
 function buildDefaultArray() {
     const dts = [];
@@ -7205,7 +7283,7 @@ function _showView(id) {
         if(!_prevView || _prevView.id !== id) $('app').scrollTop = 0;
         if(typeof _syncTabbar === 'function') _syncTabbar(id);
     } catch(e) {}
-    if(id === 'v-setup') { try { wrongsRenderHome(); } catch(e) {} }   // v129
+    if(id === 'v-setup') { try { wrongsRenderHome(); } catch(e) {} try { renderTodayBar(); } catch(e) {} }   // v129
     // V103: Topbar Home shown on most pages, hidden when timer running. PDF only on flashcards.
     const tba = $('topbar-actions');
     const homeBtn = $('btn-topbar-home');
@@ -7528,15 +7606,8 @@ function buildHomeLayout() {
   if(typeof renderCscCycleLine === 'function') renderCscCycleLine();
 
   const streak = getStreak();
-  const mcqTimeToday = getFocusedTimeToday();
-  const fcTimeTotal = getFCFocusTotal();
-  const totalTime = mcqTimeToday + fcTimeTotal;
-  const silentToday = getSilentToday();
-  const silentTarget = getSilentTarget();
-  const timeHrs = Math.floor(totalTime / 60);
-  const timeMins = totalTime % 60;
-  const timeStr = timeHrs > 0 ? `${timeHrs}h ${timeMins}m` : `${timeMins}m`;
-  const timeTooltip = `MCQ: ${mcqTimeToday}m | FC: ${fcTimeTotal}m`;
+  renderTodayBar();   // v129.1: today's questions + time moved out of this card
+  if($('silent-today')) $('silent-today').textContent = `· ${getSilentToday()}/${getSilentTarget()}m today`;
 
   // V114.30: unified readiness with dual display
   const _rd = (typeof computeReadiness === 'function') ? computeReadiness() : { readinessLogged: 0, readinessTrue: 0, hasTrue: false, parts: {completion:0,avgLogged:0,avgTrue:0,fcHealth:0,fcBacklog:0} };
@@ -7554,12 +7625,6 @@ function buildHomeLayout() {
           <div style="text-align:center;">
               <div class="dash-lbl">STREAK</div>
               <div class="streak-badge"><svg viewBox="0 0 24 24" style="fill:var(--accent2);"><path d="M17.66 11.2C17.43 10.9 17.15 10.64 16.89 10.38C16.22 9.78 15.46 9.35 14.82 8.72C13.33 7.26 13 4.85 13.95 3C13 3.23 12.17 3.75 11.46 4.32C8.87 6.4 7.85 10.07 9.07 13.22C9.11 13.32 9.15 13.42 9.15 13.55C9.15 13.77 9 13.97 8.8 14.05C8.57 14.15 8.33 14.09 8.14 13.93C8.08 13.88 8.04 13.83 8 13.76C6.87 12.33 6.69 10.28 7.45 8.64C5.78 10.14 5 12.42 5 14.67C5 19.16 8.71 22 12.85 22C14.75 22 16.5 21.2 17.76 19.92C19.06 18.63 19.68 16.86 19.5 15.11C19.31 13.68 18.66 12.39 17.66 11.2Z"/></svg> ${streak} DAYS</div>
-          </div>
-          <div style="text-align:center;" title="${timeTooltip}">
-              <div class="dash-lbl">FOCUS TIME</div>
-              <div class="streak-badge" style="color:var(--accent);"><svg viewBox="0 0 24 24" style="fill:var(--accent);"><path d="M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67z"/></svg> ${timeStr}</div>
-              <div style="font-size:0.5rem;opacity:0.4;margin-top:2px;">MCQ ${mcqTimeToday}m \u00B7 FC ${fcTimeTotal}m</div>
-              <div style="font-size:0.5rem;opacity:0.4;margin-top:1px;">🔇 ${silentToday}/${silentTarget}m silent</div>
           </div>
           <div style="text-align:center; cursor:pointer;" title="${rdTipTrue}" onclick="openTrueBankPrompt()">
               <div class="dash-lbl">READINESS</div>
