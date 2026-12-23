@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>MRCS QBank Tracker Pro Max — v128.12 (exam 13 Jan 2027)</title>
+<title>MRCS QBank Tracker Pro Max — v129.0 (exam 13 Jan 2027)</title>
 <!-- v128.0 recall papers: year-wise exam-recall banks as Drill scopes -->
 <!-- v128.1 blitz voice: ranked natural voices + picker/speed, sentence-chunked speech, answer read-back -->
 <!-- v128.2 blitz undone-only: runs skip questions already answered (toggle) + setup screen redesign -->
@@ -1846,6 +1846,23 @@
     </div>
 </div>
 
+<!-- v129: hand-made flashcard from a wrong question -->
+<div class="modal-overlay" id="wrongs-card-modal" onclick="wrongsCardClose()">
+    <div class="modal-content" style="max-width:520px;" onclick="event.stopPropagation()">
+        <div class="dash-lbl" style="margin-bottom:8px;">Make a flashcard</div>
+        <div id="wrongs-card-q" style="font-size:0.8rem; line-height:1.45; max-height:22vh; overflow-y:auto; opacity:0.85; margin-bottom:12px;"></div>
+        <label class="input-label" for="wrongs-card-front">Front: one fact, as a short question</label>
+        <textarea id="wrongs-card-front" class="modal-textarea" maxlength="200" style="height:70px; font-size:1rem; margin-bottom:10px;" placeholder="e.g. Which thyroid cancer makes calcitonin?"></textarea>
+        <label class="input-label" for="wrongs-card-back">Back</label>
+        <textarea id="wrongs-card-back" class="modal-textarea" style="height:80px; font-size:1rem;"></textarea>
+        <div id="wrongs-card-msg" role="status" style="font-size:0.75rem; min-height:1.2rem; margin-top:6px; color:var(--warn);"></div>
+        <div class="row" style="justify-content:flex-end; gap:10px; margin-top:6px;">
+            <button class="btn btn-sm btn-ghost" onclick="wrongsCardClose()">Cancel</button>
+            <button class="btn btn-sm" style="background:var(--accent2); color:#111;" onclick="wrongsCardSave()">Save card</button>
+        </div>
+    </div>
+</div>
+
 <div class="modal-overlay" id="action-modal">
     <div class="modal-content" id="action-modal-content" style="max-width: 700px; text-align: center; justify-content: center; padding: 32px 24px;" onclick="event.stopPropagation()">
         <div class="dash-lbl" style="color:var(--accent2); margin-bottom:16px;" id="action-title">Action</div>
@@ -2134,6 +2151,7 @@
                  wears the theme's primary style; peers go quiet. Subcaptions replace
                  the old three-line mono legend. -->
             <button class="btn btn-big" id="btn-reclear" onclick="openReclearWizard()" style="margin-top:8px;">🎯 Drill Questions<span class="btn-sub">real questions in-app · CSC + all domains</span></button>
+            <button class="btn btn-big btn-soft" id="btn-wrongs" onclick="openWrongs()" style="margin-top:8px;">✗ Wrongs<span class="btn-sub" id="btn-wrongs-sub">every question you’ve missed</span></button>
             <button class="btn btn-big btn-soft" id="btn-blitz" onclick="openBlitz()" style="margin-top:8px;">⚡ Blitz<span class="btn-sub">daily-quiz bank · rapid-fire, read aloud</span></button>
             <button class="btn btn-big btn-soft" id="btn-go" style="margin-top:8px;">▶ Start Session<span class="btn-sub">timer for your own QBank · PasTest / eMRCS</span></button>
             <button class="btn btn-big btn-soft" onclick="window.open('simulator.html','_blank')" style="margin-top:8px;">📝 Exam Simulator<span class="btn-sub">timed Pearson VUE-style mock · 2367 Qs</span></button>
@@ -2872,12 +2890,23 @@
         <div id="reclear-verdict" class="rc-verdict"></div>
         <div class="rc-grade-row">
             <button class="btn btn-sm btn-ghost" id="reclear-misclick" style="display:none; font-size:0.6rem; border-color:var(--stroke);" onclick="drillOverrideCorrect()">↺ Misclick — I knew this</button>
+            <button class="btn btn-sm btn-ghost" id="reclear-mkcard" style="display:none; font-size:0.65rem;" onclick="wrongsCardFromDrill()">Make a flashcard</button>
             <button class="btn btn-sm" style="background:var(--accent2); color:#111;" onclick="reclearGrade()">Next →</button>
         </div>
     </div>
     <div class="row" style="justify-content:center; gap:8px; margin-top:18px;">
         <button class="btn btn-sm btn-ghost" style="border-color:var(--err-red); color:var(--err-red);" onclick="endReclearSession()">End Re-Clear</button>
     </div>
+    </div>
+  </div>
+
+  <!-- ===== v129: WRONGS — missed questions, re-asked until right on two days ===== -->
+  <div id="v-wrongs" class="view" style="max-width:600px;">
+    <div class="bz">
+        <button type="button" class="bz-back" onclick="show('v-setup')">‹ Home</button>
+        <h2 class="bz-title">Wrongs</h2>
+        <p class="bz-sub">Get each one right on two different days and it’s fixed.</p>
+        <div id="wrongs-body"></div>
     </div>
   </div>
 
@@ -2971,6 +3000,7 @@
             <div class="bar-track" id="blitz-ring-track" style="margin-top:10px;"><div class="bar-fill" id="blitz-ring" style="width:100%; background:var(--accent2);"></div></div>
             <div class="rc-grade-row">
                 <button class="btn btn-sm btn-ghost" id="blitz-misclick" style="display:none; font-size:0.6rem; border-color:var(--stroke);" onclick="blitzOverrideCorrect()">↺ Misclick — I knew this</button>
+                <button class="btn btn-sm btn-ghost" id="blitz-mkcard" style="display:none; font-size:0.65rem;" onclick="wrongsCardFromBlitz()">Make a flashcard</button>
                 <button class="btn btn-sm btn-ghost" id="blitz-hold" style="font-size:0.65rem;" onclick="blitzToggleHold()">⏸ Hold</button>
                 <button class="btn btn-sm" style="background:var(--accent2); color:#111;" onclick="blitzAdvance()">Next →</button>
             </div>
@@ -3072,6 +3102,31 @@
 .bz-sel option { color: #111; }
 .bz-note { font-size: 0.7rem; opacity: 0.65; margin-top: 6px; }
 .bz-link { background: none; border: 0; padding: 12px 0 0; font-size: 0.85rem; font-weight: 600; color: var(--accent2) !important; cursor: pointer; min-height: 44px; }
+/* v129 Wrongs */
+.wr-h { font-size: 1.15rem; font-weight: 800; letter-spacing: -0.01em; margin: 28px 0 2px; }
+.wr-list { background: var(--bz-fill); border-radius: 14px; overflow: hidden; }
+.wr-item { border-bottom: 1px solid var(--bz-line); }
+.wr-item:last-child { border-bottom: 0; }
+.wr-item > summary { list-style: none; display: flex; align-items: center; gap: 12px; padding: 11px 14px; min-height: 48px; box-sizing: border-box; cursor: pointer; }
+.wr-item > summary::-webkit-details-marker { display: none; }
+.wr-item > summary::after { content: none; }
+.wr-main { flex: 1; min-width: 0; font-size: 0.9rem; }
+.wr-bar { display: block; height: 5px; border-radius: 3px; background: var(--bz-fill2); overflow: hidden; margin-top: 7px; }
+.wr-bar i { display: block; height: 100%; background: var(--err-red); }
+.wr-n { flex: 0 0 auto; font-size: 0.8rem; opacity: 0.85; font-variant-numeric: tabular-nums; }
+.wr-stem { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 0.84rem; line-height: 1.4; }
+.wr-item[open] > summary .wr-stem { display: none; }
+.wr-tag { display: block; font-size: 0.74rem; opacity: 0.75; margin-top: 3px; }
+.wr-in { padding: 0 14px 14px; font-size: 0.84rem; line-height: 1.5; }
+.wr-full { margin-bottom: 8px; }
+.wr-exp { margin-top: 6px; opacity: 0.88; white-space: pre-wrap; }
+.wr-fix { margin: 0; padding-left: 18px; }
+.wr-fix li { margin-bottom: 5px; }
+.wr-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.bz .wr-b { border: 0; border-radius: 10px; background: var(--bz-fill2); padding: 0 16px; min-height: 44px; font-size: 0.84rem; font-weight: 600; cursor: pointer; }
+.bz .wr-b.pri { background: var(--accent2); color: #111; }
+.wr-b:active { transform: scale(0.97); }
+.wr-park { margin-top: 20px; }
 @media (prefers-reduced-motion: reduce) { .bz-sw, .bz-sw::after, .bz-seg-b, .bz-more summary::after { transition: none; } }
 .blitz-qtext {
     font-size: 1.02rem; line-height: 1.45; font-weight: 600; margin: 10px 0 14px 0;
@@ -6986,7 +7041,7 @@ function initMicroQuiz() {
     if(hour < 6 || hour >= 9 || quizDoneToday) { mqDone = true; $('micro-quiz-gate').style.display = 'none'; return; }
     
     // Pick 5 random cards that have notes
-    const withNotes = REVIEW_BANK.filter(b => b.notes && b.notes.trim().length > 10);
+    const withNotes = REVIEW_BANK.filter(b => b.notes && b.notes.trim().length > 10 && !isParkedCard(b));
     if(withNotes.length < 3) { mqDone = true; $('micro-quiz-gate').style.display = 'none'; return; }
     
     mqCards = []; const pool = [...withNotes];
@@ -7150,6 +7205,7 @@ function _showView(id) {
         if(!_prevView || _prevView.id !== id) $('app').scrollTop = 0;
         if(typeof _syncTabbar === 'function') _syncTabbar(id);
     } catch(e) {}
+    if(id === 'v-setup') { try { wrongsRenderHome(); } catch(e) {} }   // v129
     // V103: Topbar Home shown on most pages, hidden when timer running. PDF only on flashcards.
     const tba = $('topbar-actions');
     const homeBtn = $('btn-topbar-home');
@@ -7970,13 +8026,12 @@ function resetErrors() { errorCounts = { know:0, retrieval:0, reasoning:0, note:
 //   1. objective grading (was self-graded after seeing the answer)
 //   2. per-question history that persists across sessions (was: reshuffle everything, forget everything)
 //   3. weakest-first ordering driven by that history (was: pure Fisher-Yates)
-//   4. a failed question now creates an SRS card (the drill never touched REVIEW_BANK before)
+//   4. a failed question now creates an SRS card — REVERSED in v129: wrongs live in Wrongs, not the deck
 // Plus real scopes (CSC / PoSG / Periop / Trauma / my-QBank-fails) and a
 // client-side CSC purge so a stale IndexedDB copy of the bank can't reintroduce
 // the anatomy/physiology questions that were mis-flagged is_csc.
 
 const DRILL_HIST_LS = 'mrcs-drill-history';
-const DRILL_MAX_CARDS_PER_SESSION = 30;   // stops one bad session dumping 200 cards into the deck
 
 let DRILL_HISTORY = (function(){
     try { return JSON.parse(localStorage.getItem(DRILL_HIST_LS) || '{}') || {}; }
@@ -8109,32 +8164,6 @@ function drillOrderQueue(pool) {
     return head.concat(once, settled);
 }
 
-// A drill failure becomes a real SRS card, due now, already in the rotation.
-// Matches the card shape used everywhere else in REVIEW_BANK.
-function drillMakeCardFromFail(item) {
-    if(!item || typeof REVIEW_BANK === 'undefined') return false;
-    const topic = String(item.topic || '').trim() || 'CSC';
-    const stem = String(item.question_text || '').replace(/\s+/g, ' ').trim();
-    if(!stem) return false;
-    const word = (topic + ' — ' + stem.slice(0, 60) + (stem.length > 60 ? '…' : '')).slice(0, 140);
-    if(REVIEW_BANK.some(b => b.word === word)) return false;
-    const now = Date.now();
-    const ck = String(item.correct_answer || '').trim().toUpperCase();
-    const correctText = (item.options && item.options[ck]) ? String(item.options[ck]) : '';
-    const card = {
-        word: word, reviewed: true, img: '',
-        notes: (correctText ? '**Answer:** ' + correctText + '\n\n' : '') + String(item.explanation || ''),
-        reps: 0, ease: 2.5, interval: 0, dueDate: now, createdAt: now, updatedAt: now,
-        srsState: 'learning', learningStep: 0, lapseCount: 0,
-        topic: topic,
-        errorType: (item._confidence === 'confident' ? 'know' : 'retrieval'),
-        notesSource: 'drill'
-    };
-    REVIEW_BANK.push(card);
-    if(typeof markBankItem === 'function') markBankItem(card);
-    return true;
-}
-
 // Record the OBJECTIVE result. Called once per question, at reveal — so an
 // abandoned session still counts the questions actually answered.
 function _drillRecordAttempt(item) {
@@ -8148,7 +8177,8 @@ function _drillRecordAttempt(item) {
         h.right++;
         // A correct answer you flagged 'hesitant' is a guess, not knowledge — it is
         // held at streak 1 so it resurfaces soon instead of climbing out of rotation.
-        h.streak = (item._confidence === 'hesitant') ? 1 : (h.streak > 0 ? h.streak : 0) + 1;
+        // v129: and a question you've got wrong gains at most one step a day.
+        h.streak = wrongsNextStreak(h, item._confidence === 'hesitant');
     } else { h.wrong++; h.streak = 0; item._nthWrong = h.wrong; }   // v125: nth time wrong — surfaced in post-op
     h.last = Date.now();
     h.conf = item._confidence || '';
@@ -8166,9 +8196,6 @@ function _drillRecordAttempt(item) {
         s.wrong++;
         s.flagged.push(item.question_text);
         if(item._confidence === 'confident') s.confidentWrong = (s.confidentWrong || 0) + 1;
-        if((s.cardsMade || 0) < DRILL_MAX_CARDS_PER_SESSION && drillMakeCardFromFail(item)) {
-            s.cardsMade = (s.cardsMade || 0) + 1;
-        }
     }
     if(typeof _rcRenderSidebar === 'function') _rcRenderSidebar();
 }
@@ -8183,11 +8210,13 @@ function _drillRenderVerdict(item) {
     if(ok && lucky)      { txt = '✓ Correct — but you were hesitant. Treat this as not yet known.'; cls = 'rc-verdict warn'; }
     else if(ok)          { txt = '✓ Correct'; cls = 'rc-verdict ok'; }
     else if(blind)       { txt = '✗ Wrong — and you were confident. This is a knowledge gap, not a slip.'; cls = 'rc-verdict bad'; }
-    else                 { txt = '✗ Wrong — card added to your SRS stack.'; cls = 'rc-verdict bad'; }
+    else                 { txt = '✗ Wrong — saved to Wrongs.'; cls = 'rc-verdict bad'; }
     el.textContent = txt;
     el.className = cls;
     const ov = $('reclear-misclick');
     if(ov) ov.style.display = ok ? 'none' : 'inline-block';
+    const mk = $('reclear-mkcard');
+    if(mk) mk.style.display = ok ? 'none' : 'inline-block';
 }
 
 // Escape hatch for a genuine misclick — the only way the objective grade can be
@@ -8218,6 +8247,393 @@ function drillScopeStats(pool) {
         else solid++;
     });
     return { unseen: unseen, weak: weak, solid: solid };
+}
+
+// =================== v129: WRONGS ===================
+// Blitz and Drill wrongs used to be dumped into the flashcard deck as cards with a
+// truncated stem on the front. By 23 Dec 2026 there were 142 of them, none ever
+// reviewed. A wrong question is now kept AS A QUESTION: it sits in Wrongs and is
+// re-asked until it is answered right on two different days. Flashcards are only
+// made by hand ("Make a flashcard"), in the user's own words.
+// No new storage: everything is derived from DRILL_HISTORY, which already syncs.
+//   due   = last attempt wrong, or right once on an earlier day
+//   wait  = right once today, comes back tomorrow
+//   fixed = right on two different days (streak >= 2)
+// WRONGS_THEMES groups questions by concept so repeated misses show as a gap.
+
+const WRONGS_SKIP_LS = 'mrcs-wrongs-skip';     // open wrongs no bank can serve (kept out of the Home count)
+var _parkDrillCards = localStorage.getItem('mrcs-park-drill-cards') !== '0';
+let _wrongsFilter = localStorage.getItem('mrcs-wrongs-filter') || 'all';
+let _wrongsSize = (function(){ const n = parseInt(localStorage.getItem('mrcs-wrongs-size') || '20', 10); return isNaN(n) ? 20 : n; })();   // 0 = all
+let _wrongsItems = null;    // open wrongs (question copies, qhash = the history key)
+let _wrongsUniverse = null; // every servable question, for theme rates and new questions
+let _wrongsLoadToken = 0;
+
+const WRONGS_THEMES = [
+    { id: 'thyroid', name: 'Thyroid cancer', rx: /thyroid (cancer|carcinoma|malignan|neoplas|nodule|lump)|papillary (thyroid )?(carcinoma|cancer)|follicular (thyroid )?(carcinoma|adenoma)|medullary (thyroid )?carcinoma|psammoma|thyroidectomy|calcitonin|\bMEN ?(1|2|II)/i,
+      fix: ['Papillary: commonest, young, neck nodes. Psammoma bodies, Orphan Annie nuclei.',
+            'Follicular: spreads by blood (bone, lung). FNA can’t tell it from an adenoma, so hemithyroidectomy. Oxyphil (Hürthle) cells belong here.',
+            'Medullary: C cells of the thyroid make calcitonin. Diarrhoea, family history, RET, MEN 2.',
+            'Anaplastic: elderly, fast, invades (dysphagia, stridor).',
+            'Lymphoma: think of it with long-standing Hashimoto’s, not by default.'] },
+    { id: 'coag', name: 'Coagulation & bleeding', rx: /coagul|clotting|\bfactor (V|VII|VIII|IX|X|XI|XII|XIII)\b|haemophili|willebrand|warfarin|heparin|tranexamic|\bAPTT\b|prothrombin|thrombocytop|bleeding time|\bDIC\b|cryoprecip|fresh frozen/i,
+      fix: ['Bleeding time = platelets and vWF. APTT = intrinsic (XII, XI, IX, VIII). PT = extrinsic (VII) and warfarin.',
+            'von Willebrand: bleeding time up, APTT up, PT normal. Give desmopressin.',
+            'Haemophilia A (VIII) and B (IX): APTT up only.',
+            'XIII cross-links fibrin. Tranexamic acid stops plasminogen becoming plasmin.',
+            'V and VIII are lost first in stored blood.'] },
+    { id: 'renal', name: 'Nephron, diuretics & RAAS', rx: /convoluted tubule|distal tubule|loop of henle|diuretic|furosemide|frusemide|spironolactone|amiloride|aldosterone|angiotensin|vasopressin|renal (blood|plasma) flow|juxtaglomerular|zona (glomerulosa|fasciculata|reticularis)/i,
+      fix: ['Furosemide: thick ascending limb. Thiazides: distal tubule. Spironolactone and amiloride: late distal tubule and collecting duct.',
+            'ADH puts water channels in the collecting duct.',
+            'Adrenal cortex, outside in: glomerulosa = aldosterone, fasciculata = cortisol, reticularis = androgens (DHEA).',
+            'PAH measures renal plasma flow. Inulin measures GFR.',
+            'Angiotensin II is the vasoconstrictor. Renin and aldosterone are not.'] },
+    { id: 'testis', name: 'Testis', rx: /testic|testis|testes|seminoma|germ cell|leydig/i,
+      fix: ['Raised AFP means there is a non-seminoma element. A pure seminoma never raises it.',
+            'Seminoma is very radiosensitive.',
+            'Testis drains to para-aortic nodes. Scrotal skin drains to superficial inguinal nodes.',
+            'Gynaecomastia plus a testicular nodule: Leydig cell tumour. Paratesticular mass in a small child: rhabdomyosarcoma.'] },
+    { id: 'oesoph', name: 'Oesophagus', rx: /oesophag|achalasia|barrett/i,
+      fix: ['Distal tumour: Ivor Lewis (abdomen + right chest).',
+            'Mid or proximal tumour: McKeown (three stages, join in the neck).',
+            'Achalasia leads to squamous cell carcinoma. Barrett’s leads to adenocarcinoma.'] },
+    { id: 'aneurysm', name: 'Aneurysm', rx: /aneurysm/i,
+      fix: ['The wall loses medial elastin. A true aneurysm keeps all three layers.',
+            'Repair electively at 5.5 cm or more. Emergency surgery is for rupture.',
+            'Inflammatory aneurysm: pain, raised ESR/CRP, thick wall.'] },
+    { id: 'breast', name: 'Breast', rx: /breast|nipple|mastectomy|duct ectasia/i,
+      fix: ['After wide local excision: radiotherapy, not chemoradiotherapy.',
+            'Postmenopausal, ER positive, no surgery: letrozole.',
+            'Thick green discharge: duct ectasia. Blood from a single duct: intraductal papilloma.',
+            'Lactational abscess: Staph. aureus.'] },
+    { id: 'skin', name: 'Skin cancer', rx: /melanoma|merkel|breslow|keratoacanth|(squamous cell carcinoma|basal cell carcinoma)[^.]{0,60}(skin|nose|face|scalp|ear|forearm|excis)/i,
+      fix: ['Breslow thickness is the main prognostic factor in melanoma.',
+            'Keratoacanthoma: grows over weeks, crusted centre.',
+            'Merkel cell: neuroendocrine, looks like small cell carcinoma.'] },
+    { id: 'stones', name: 'Urinary stones', rx: /calculi|calculus|renal stone|ureteric stone|renal colic|staghorn/i,
+      fix: ['Proteus infection: magnesium ammonium phosphate (struvite).',
+            'Not seen on X-ray: uric acid (gout, chemotherapy).',
+            'Commonest overall: calcium oxalate.'] },
+    { id: 'prostate', name: 'Prostate', rx: /prostat/i,
+      fix: ['BPH: transition zone and median lobe. Cancer: about 70% in the peripheral zone.',
+            'Finasteride shrinks the gland and lowers the risk of retention.'] },
+    { id: 'hernia', name: 'Hernia', rx: /hernia/i },
+    { id: 'biliary', name: 'Biliary & pancreas', rx: /gallston|cholecyst|biliary|cholangi|pancrea|bile duct/i },
+    { id: 'colorectal', name: 'Colorectal', rx: /colorect|hemicolectomy|colon\b|colonic|caecum|caecal|sigmoid|rectal cancer|anal fissure|fistula in ano|polyp|diverticul/i },
+    { id: 'limb', name: 'Limb ischaemia & veins', rx: /claudicat|limb ischaem|rest pain|peripheral vascular|ankle.?-? ?brachial|varicos|saphen/i },
+    { id: 'trick', name: '“NOT / untrue” questions', stemOnly: true, noNew: true, rx: /\buntrue\b|\bis false\b|\bis incorrect\b|\bNOT\b|\bdoes not\b|\bis not\b|\bare not\b|\bleast (likely|associated|useful)\b|\bexcept\b/,
+      fix: ['Say “find the wrong one” before reading the options. Mark each option true or false, then pick the odd one out.'] }
+];
+
+function _wrongsDay(ts) { const d = new Date(ts || 0); return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); }
+
+function wrongsState(h) {
+    if(!h || !((h.wrong || 0) > 0)) return 'none';
+    const st = h.streak || 0;
+    if(st >= 2) return 'fixed';
+    if(st <= 0) return 'due';
+    return _wrongsDay(h.last) < _wrongsDay(Date.now()) ? 'due' : 'wait';
+}
+
+// Shared by drill + Blitz recording: a question you've got wrong can only gain one
+// step a day, so answering it twice in one evening doesn't count as fixed.
+function wrongsNextStreak(h, hesitant) {
+    const st = Math.max(0, h.streak || 0);
+    if(hesitant) return 1;
+    if((h.wrong || 0) > 0 && st === 1 && _wrongsDay(h.last) === _wrongsDay(Date.now())) return 1;
+    return st + 1;
+}
+
+function isParkedCard(c) {
+    return _parkDrillCards !== false && !!c && c.notesSource === 'drill' && !(c.reps > 0) && !(c.lapseCount > 0) &&
+           !(c.learningStep > 0) && String(c.notes || '').indexOf('🧠 Memory hook') === -1;
+}
+
+function wrongsCounts() {
+    let skip = {};
+    try { (JSON.parse(localStorage.getItem(WRONGS_SKIP_LS) || '[]') || []).forEach(k => { skip[k] = 1; }); } catch(e) {}
+    const c = { due: 0, wait: 0, fixed: 0 };
+    Object.keys(DRILL_HISTORY).forEach(k => { const s = wrongsState(DRILL_HISTORY[k]); if(s !== 'none' && !(skip[k] && s !== 'fixed')) c[s]++; });
+    return c;
+}
+
+function wrongsRenderHome() {
+    const el = document.getElementById('btn-wrongs-sub');
+    if(!el) return;
+    const c = wrongsCounts();
+    el.textContent = c.due ? c.due + ' to fix today · ' + c.fixed + ' fixed'
+        : (c.wait ? 'done for today · ' + c.wait + ' back tomorrow' : 'nothing to fix yet');
+}
+
+function _wrongsSrc(k) { return k.indexOf('tg_') === 0 ? 'blitz' : (k.indexOf('rc_') === 0 ? 'paper' : 'drill'); }
+
+function _wrongsThemeHit(th, it) {
+    const s = th.stemOnly ? String(it.question_text || '') :
+        String(it.question_text || '') + ' ' + String(it.topic || '') + ' ' + String((it.options || {})[String(it.correct_answer || '').trim().toUpperCase()] || '');
+    return th.rx.test(s);
+}
+
+// All servable questions. Drill bank + Blitz always; past papers only if one has been answered.
+async function _wrongsAllBanks() {
+    let main = await _debriefGetBank();
+    if(!main || !main.length) { _debriefBankCache = null; main = []; }   // don't let an offline miss stick
+    let blitz = await _debriefGetBlitzBank();
+    const keys = Object.keys(DRILL_HISTORY);
+    if(blitz.length) {
+        const have = new Set(blitz.map(q => q.qhash));
+        if(keys.some(k => k.indexOf('tg_') === 0 && !have.has(k))) {   // answered on another device after this cache was filled
+            const fresh = await _blitzFetchFromCloud();
+            if(fresh && fresh.length) {
+                try { await _blitzIdbReplaceAll(await _blitzIdbOpen(), fresh); } catch(e) {}
+                blitz = _debriefBlitzBankCache = fresh.filter(r => r && r.stem).map(_blitzRowToLegacy);
+            }
+        }
+    }
+    let papers = [];
+    if(keys.some(k => k.indexOf('rc_') === 0)) { const rows = await _recallLoadAll(); if(rows) papers = rows.map(_recallRowToLegacy); }
+    return main.concat(blitz.filter(q => !q._partial), papers);
+}
+
+function _wrongsBuild(universe) {
+    const byKey = new Map(), byOld = new Map();
+    universe.forEach(q => {
+        byKey.set(drillKey(q), q);
+        // before v122 some devices keyed a question by its text, not its bank id
+        const old = drillKey({ question_text: q.question_text });
+        if(!byOld.has(old)) byOld.set(old, q);
+    });
+    const items = [], skip = [], used = new Set();
+    Object.keys(DRILL_HISTORY).forEach(k => {
+        const st = wrongsState(DRILL_HISTORY[k]);
+        if(st !== 'due' && st !== 'wait') return;
+        let q = byKey.get(k), viaOld = false;
+        if(!q) { q = byOld.get(k); viaOld = !!q; }
+        if(!q) { skip.push(k); return; }
+        if(viaOld) {
+            const cur = DRILL_HISTORY[drillKey(q)];
+            if(cur && cur.seen) { skip.push(k); return; }   // answered since under its bank id: that record rules
+        }
+        if(used.has(k)) return;
+        used.add(k);
+        items.push(Object.assign({}, q, { qhash: k, _src: _wrongsSrc(k), _bankKey: drillKey(q) }));
+    });
+    return { items: items, skip: skip };
+}
+
+async function wrongsLoad() {
+    const token = ++_wrongsLoadToken;
+    try { await drillHistoryPull(2500); } catch(e) {}
+    const uni = await _wrongsAllBanks();
+    if(token !== _wrongsLoadToken) return;
+    _wrongsUniverse = uni;
+    if(!uni.length) { _wrongsItems = []; _wrongsRender('Questions load from the cloud. Open this once online with Supabase set up (⚙ Settings).'); return; }
+    const b = _wrongsBuild(uni);
+    _wrongsItems = b.items;
+    try { localStorage.setItem(WRONGS_SKIP_LS, JSON.stringify(b.skip)); } catch(e) {}
+    _wrongsRender();
+}
+
+function openWrongs() {
+    show('v-wrongs'); applyTheme();
+    _wrongsRender('Loading your wrongs…');
+    wrongsLoad().catch(e => _wrongsRender('Could not load your wrongs: ' + (e && e.message ? e.message : 'unknown error')));
+}
+
+function _wrongsInFilter(it) {
+    if(_wrongsFilter === 'csc') return drillDomain(it) === 'csc';
+    if(_wrongsFilter === 'drill' || _wrongsFilter === 'blitz' || _wrongsFilter === 'paper') return it._src === _wrongsFilter;
+    return true;
+}
+// Repeat wrongs first, then the ones left longest.
+function _wrongsSorted(list) {
+    return list.slice().sort((a, b) => {
+        const x = DRILL_HISTORY[a.qhash] || {}, y = DRILL_HISTORY[b.qhash] || {};
+        return ((y.wrong || 0) - (x.wrong || 0)) || ((x.last || 0) - (y.last || 0));
+    });
+}
+function _wrongsDue(list) { return list.filter(it => wrongsState(DRILL_HISTORY[it.qhash]) === 'due'); }
+
+function wrongsSetFilter(f) { _wrongsFilter = f; localStorage.setItem('mrcs-wrongs-filter', f); _wrongsRender(); }
+function wrongsSetSize(n) { _wrongsSize = n; localStorage.setItem('mrcs-wrongs-size', String(n)); _wrongsRender(); }
+
+function _wrongsRun(list, label) {
+    if(!list.length) { _reclearToast('Nothing to do here today'); return; }
+    _reclearLastScope = 'wrongs';
+    DRILL_SCOPE_LABEL.wrongs = label || 'Wrongs';
+    startReclearSession(list);
+}
+function wrongsStart() {
+    const due = _wrongsSorted(_wrongsDue((_wrongsItems || []).filter(_wrongsInFilter)));
+    _wrongsRun(_wrongsSize > 0 ? due.slice(0, _wrongsSize) : due, 'Wrongs');
+}
+function wrongsStartTheme(id) {
+    const th = WRONGS_THEMES.find(t => t.id === id); if(!th) return;
+    _wrongsRun(_wrongsSorted(_wrongsDue((_wrongsItems || []).filter(it => _wrongsThemeHit(th, it)))), 'Wrongs · ' + th.name);
+}
+function _wrongsUnseen(th) {
+    const seenStem = new Set();
+    (_wrongsItems || []).forEach(it => seenStem.add(_debriefNorm(it.question_text)));
+    return (_wrongsUniverse || []).filter(q => {
+        const h = DRILL_HISTORY[drillKey(q)];
+        if((h && h.seen) || !_wrongsThemeHit(th, q)) return false;
+        const n = _debriefNorm(q.question_text);
+        if(seenStem.has(n)) return false;
+        seenStem.add(n);
+        return true;
+    });
+}
+function wrongsStartNew(id) {
+    const th = WRONGS_THEMES.find(t => t.id === id); if(!th) return;
+    const pool = _wrongsUnseen(th);
+    for(let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const t = pool[i]; pool[i] = pool[j]; pool[j] = t; }
+    _wrongsRun(pool.slice(0, 20), 'New · ' + th.name);
+}
+
+// What was picked last time, from saved sessions (question matched on its first 90 characters).
+function _wrongsPicks() {
+    const m = {};
+    (typeof sessions !== 'undefined' && Array.isArray(sessions) ? sessions : []).forEach(s => {
+        if(!s) return;
+        (Array.isArray(s.reclearResults) ? s.reclearResults : []).forEach(r => { if(r && !r.ok && r.p) m[_debriefNorm(r.q).slice(0, 85)] = r.p; });
+        (Array.isArray(s.blitzResults) ? s.blitzResults : []).forEach(r => { if(r && !r.ok && r.pick) m[_debriefNorm(r.q).slice(0, 85)] = r.pick; });
+    });
+    return m;
+}
+
+function _wrongsThemeStats() {
+    const uni = _wrongsUniverse || [], items = _wrongsItems || [];
+    return WRONGS_THEMES.map(th => {
+        const open = items.filter(it => _wrongsThemeHit(th, it));
+        const openKeys = new Set(open.map(it => it._bankKey));
+        let seen = open.length;
+        uni.forEach(q => { const k = drillKey(q), h = DRILL_HISTORY[k]; if(h && h.seen && !openKeys.has(k) && _wrongsThemeHit(th, q)) seen++; });
+        return { th: th, open: open.length, due: _wrongsDue(open).length, seen: seen };
+    }).filter(r => r.open >= 2).sort((a, b) => (b.open / (b.seen + 3)) - (a.open / (a.seen + 3)) || b.open - a.open);
+}
+
+function _wrongsRender(msg) {
+    const body = document.getElementById('wrongs-body');
+    if(!body) return;
+    if(msg) { body.innerHTML = '<div class="bz-card"><div class="bz-status">' + _blitzEsc(msg) + '</div></div>'; return; }
+    const all = _wrongsItems || [];
+    const list = _wrongsSorted(all.filter(_wrongsInFilter));
+    const due = _wrongsDue(list).length, wait = list.length - due;
+    const c = wrongsCounts();
+    const n = _wrongsSize > 0 ? Math.min(_wrongsSize, due) : due;
+    const seg = (val, lbl, cur, fn) => '<button type="button" class="bz-seg-b' + (cur === val ? ' on' : '') + '" aria-pressed="' + (cur === val) + '" onclick="' + fn + '(' + (typeof val === 'number' ? val : '\'' + val + '\'') + ')">' + lbl + '</button>';
+    const tot = Math.max(1, all.length + c.fixed);
+    const hasPaper = all.some(it => it._src === 'paper');
+    let h = '<div class="bz-card" style="margin-top:0;">' +
+        '<div class="bz-big">' + (due || '✓') + '<small>' + (due ? 'to fix today' : 'done for today') + '</small></div>' +
+        '<div class="bz-meta">' + wait + ' right once, back tomorrow · ' + c.fixed + ' fixed for good</div>' +
+        '<div class="bz-bar"><i style="width:' + (100 * c.fixed / tot).toFixed(1) + '%;background:var(--ok);"></i><i style="width:' + (100 * all.filter(it => (DRILL_HISTORY[it.qhash].streak || 0) === 1).length / tot).toFixed(1) + '%;background:var(--warn);"></i></div>' +
+        '</div>' +
+        '<div class="bz-field"><div class="bz-lbl">Which wrongs</div><div class="bz-seg">' +
+            seg('all', 'All', _wrongsFilter, 'wrongsSetFilter') + seg('csc', 'CSC', _wrongsFilter, 'wrongsSetFilter') + seg('drill', 'Drill', _wrongsFilter, 'wrongsSetFilter') +
+            seg('blitz', 'Blitz', _wrongsFilter, 'wrongsSetFilter') + (hasPaper || _wrongsFilter === 'paper' ? seg('paper', 'Papers', _wrongsFilter, 'wrongsSetFilter') : '') + '</div></div>' +
+        '<div class="bz-field"><div class="bz-lbl">How many</div><div class="bz-seg bz-seg-sm">' +
+            [10, 20, 40].map(x => seg(x, String(x), _wrongsSize, 'wrongsSetSize')).join('') + seg(0, 'All', _wrongsSize, 'wrongsSetSize') + '</div></div>' +
+        '<button type="button" class="btn bz-start" id="btn-wrongs-start" onclick="wrongsStart()"' + (due ? '' : ' disabled') + '>' + (due ? 'Fix ' + n + (n === 1 ? ' wrong' : ' wrongs') : 'Nothing due') + '</button>';
+
+    const themes = _wrongsThemeStats();
+    if(themes.length) {
+        h += '<h3 class="wr-h">Weak areas</h3><p class="bz-note" style="margin:0 0 8px;">Weakest first. “8 of 10” means 8 of the 10 you’ve tried are still wrong.</p><div class="wr-list">';
+        themes.forEach(r => {
+            const fresh = r.th.noNew ? 0 : _wrongsUnseen(r.th).length;
+            h += '<details class="wr-item" name="wr-theme"><summary><span class="wr-main"><b>' + _blitzEsc(r.th.name) + '</b><span class="wr-bar"><i style="width:' + Math.round(100 * r.open / Math.max(1, r.seen)) + '%;"></i></span></span><span class="wr-n">' + r.open + ' of ' + r.seen + '</span></summary><div class="wr-in">' +
+                (r.th.fix ? '<ul class="wr-fix">' + r.th.fix.map(x => '<li>' + _blitzEsc(x) + '</li>').join('') + '</ul>' : '') +
+                '<div class="wr-btns">' +
+                (r.due ? '<button type="button" class="wr-b pri" onclick="wrongsStartTheme(\'' + r.th.id + '\')">Fix ' + r.due + (r.due === 1 ? ' wrong' : ' wrongs') + '</button>' : '') +
+                (fresh ? '<button type="button" class="wr-b" onclick="wrongsStartNew(\'' + r.th.id + '\')">Try ' + Math.min(20, fresh) + ' new</button>' : '') +
+                '</div></div></details>';
+        });
+        h += '</div>';
+    }
+
+    if(list.length) {
+        const picks = _wrongsPicks();
+        h += '<details class="bz-more" id="wrongs-all"><summary><span>Read through them</span><span class="bz-more-sum">' + list.length + '</span></summary><div class="wr-list">';
+        list.forEach(it => {
+            const hh = DRILL_HISTORY[it.qhash] || {}, ck = String(it.correct_answer || '').trim().toUpperCase(), o = it.options || {};
+            const p = picks[_debriefNorm(it.question_text).slice(0, 85)];
+            const st = wrongsState(hh);
+            h += '<details class="wr-item"><summary><span class="wr-main"><span class="wr-stem">' + _blitzEsc(it.question_text) + '</span><span class="wr-tag">' + ((hh.wrong || 0) > 1 ? '✗×' + hh.wrong + ' · ' : '') + (st === 'wait' ? 'right once, back tomorrow' : ((hh.streak || 0) === 1 ? 'right once, one more to go' : 'to fix')) + '</span></span></summary><div class="wr-in">' +
+                '<div class="wr-full">' + _blitzEsc(it.question_text) + '</div>' +
+                (p && p !== ck && o[p] ? '<div><b>You said:</b> ' + _blitzEsc(o[p]) + '</div>' : '') +
+                '<div><b>Answer:</b> <span style="color:var(--ok);font-weight:700;">' + _blitzEsc(o[ck] || ck) + '</span></div>' +
+                (it.explanation ? '<div class="wr-exp">' + _blitzEsc(it.explanation) + '</div>' : '') +
+                '<div class="wr-btns"><button type="button" class="wr-b" data-k="' + _blitzEsc(it.qhash) + '" onclick="wrongsCardFromKey(this.dataset.k)">Make a flashcard</button>' +
+                '<button type="button" class="wr-b" data-k="' + _blitzEsc(it.qhash) + '" onclick="wrongsDrop(this.dataset.k)">Remove</button></div></div></details>';
+        });
+        h += '</div></details>';
+    }
+
+    const parkable = (typeof REVIEW_BANK !== 'undefined' ? REVIEW_BANK : []).filter(x => x && x.notesSource === 'drill' && !(x.reps > 0)).length;
+    if(parkable) h += '<div class="bz-row wr-park"><span>Hide the ' + parkable + ' old auto-made flashcards</span><button type="button" class="bz-sw" role="switch" aria-label="Hide old auto-made flashcards" aria-checked="' + (_parkDrillCards !== false) + '" onclick="wrongsTogglePark()"></button></div>';
+    body.innerHTML = h;
+    try { applyTheme(); } catch(e) {}
+}
+
+function wrongsTogglePark() {
+    _parkDrillCards = _parkDrillCards === false;
+    localStorage.setItem('mrcs-park-drill-cards', _parkDrillCards ? '1' : '0');
+    _wrongsRender();
+}
+
+// For broken or disputed questions. Stored as "fixed", so it syncs like any answer.
+function wrongsDrop(k) {
+    const h = DRILL_HISTORY[k]; if(!h) return;
+    if(!confirm('Remove this question from Wrongs? It comes back if you get it wrong again.')) return;
+    h.streak = Math.max(2, h.streak || 0); h.last = Date.now();
+    drillSaveHistory(); drillSyncMarkDirty(k);
+    _wrongsItems = (_wrongsItems || []).filter(it => it.qhash !== k);
+    const wasOpen = !!(document.getElementById('wrongs-all') || {}).open;
+    _wrongsRender();
+    if(wasOpen && document.getElementById('wrongs-all')) document.getElementById('wrongs-all').open = true;
+}
+
+// --- hand-made flashcards ---
+let _wrongsCardItem = null;
+function wrongsCardOpen(item) {
+    if(!item) return;
+    _wrongsCardItem = item;
+    const ck = String(item.correct_answer || '').trim().toUpperCase();
+    $('wrongs-card-q').textContent = item.question_text || '';
+    $('wrongs-card-front').value = '';
+    $('wrongs-card-back').value = String((item.options || {})[ck] || '');
+    $('wrongs-card-msg').textContent = '';
+    $('wrongs-card-modal').classList.add('active');
+}
+function wrongsCardClose() { $('wrongs-card-modal').classList.remove('active'); _wrongsCardItem = null; }
+function wrongsCardFromKey(k) { wrongsCardOpen((_wrongsItems || []).find(it => it.qhash === k)); }
+function wrongsCardFromDrill() { const s = reclearSession; if(s) wrongsCardOpen(s.items[s.idx]); }
+function wrongsCardFromBlitz() {
+    const s = blitzSession; if(!s) return;
+    if(!_blitzHeld) blitzToggleHold();   // don't advance underneath the card
+    wrongsCardOpen(s.items[s.idx]);
+}
+function wrongsCardSave() {
+    const item = _wrongsCardItem; if(!item) return;
+    const front = $('wrongs-card-front').value.replace(/\s+/g, ' ').trim(), back = $('wrongs-card-back').value.trim();
+    const msg = $('wrongs-card-msg');
+    if(!front || !back) { msg.textContent = 'Fill in both sides first.'; return; }
+    if(REVIEW_BANK.some(b => b.word === front)) { msg.textContent = 'You already have a card with that front.'; return; }
+    const now = Date.now();
+    const card = {
+        word: front, reviewed: true, img: '', notes: back,
+        reps: 0, ease: 2.5, interval: 0, dueDate: now, createdAt: now, updatedAt: now,
+        srsState: 'learning', learningStep: 0, lapseCount: 0,
+        topic: String(item.topic || '').trim() || 'CSC',
+        errorType: (item._confidence === 'confident' ? 'know' : 'retrieval'),
+        notesSource: 'user'
+    };
+    REVIEW_BANK.push(card);
+    if(typeof markBankItem === 'function') markBankItem(card);
+    persistData(); pushToCloud();
+    const s = (blitzSession && blitzSession.items.indexOf(item) > -1) ? blitzSession : ((reclearSession && reclearSession.items.indexOf(item) > -1) ? reclearSession : null);
+    if(s) s.cardsMade = (s.cardsMade || 0) + 1;
+    wrongsCardClose();
+    _reclearToast('Flashcard saved');
 }
 
 // =================== STEP 8: RE-CLEAR MODE ===================
@@ -8595,8 +9011,10 @@ function reclearFilteredQueue() {
 }
 
 // ---- Session runtime ----
-function startReclearSession() {
-    const pool = reclearFilteredQueue();
+function startReclearSession(list) {
+    // v129: fresh copies. The cached bank objects kept _recorded from an earlier run, so a
+    // question re-served before a page reload was shown but its answer never counted.
+    const pool = (Array.isArray(list) ? list : reclearFilteredQueue()).map(it => Object.assign({}, it));
     if(pool.length === 0) { _reclearToast('⚠️ No questions match that filter'); return; }
     reclearSession = {
         items: pool, idx: 0, correct: 0, wrong: 0,
@@ -8856,6 +9274,7 @@ function _reclearFinish() {
         reclearConfidentWrong: s.confidentWrong || 0,
         reclearLuckyGuess: s.luckyGuess || 0,
         reclearObjective: true,
+        reclearScope: _reclearLastScope || '',   // v129
         // v123: compact per-question results ride mrcs_sessions.extra via the
         // known-set spill — any synced session's post-op review can be rebuilt.
         reclearResults: _postOpCompactResults(s)
@@ -8893,7 +9312,7 @@ function _reclearToast(text) {
 // ===== v127: BLITZ — Telegram daily-quiz bank, rapid-fire + read-aloud =====
 // A parallel presentation layer over the SAME primitives the drill uses:
 // DRILL_HISTORY + drillSaveHistory + drillSyncMarkDirty (v122 cloud sync),
-// drillMakeCardFromFail (SRS), drillOrderQueue (weakest-first ordering),
+// drillOrderQueue (weakest-first ordering),
 // sessions pipeline (markSession/persistData/pushToCloud). No drill code paths
 // are entered, so the drill's behaviour is untouched.
 // Bank: Supabase mrcs_blitz_questions → own IndexedDB cache. The bank is paid
@@ -8999,7 +9418,7 @@ function _blitzRowToLegacy(row) {
         _votes: row.votes || {},
         _review: row.review === true,
         _inBank: row.in_bank === true,
-        _partial: row.partial === true
+        _partial: row.partial === true || /see question above/i.test(row.stem || '')   // v129: 'Q49 — see question above' has no question in it
     };
 }
 
@@ -9623,7 +10042,7 @@ function _blitzRecordAttempt(item, picked) {
     const k = drillKey(item);
     const h = DRILL_HISTORY[k] || { seen: 0, right: 0, wrong: 0, streak: 0, last: 0 };
     h.seen++;
-    if(ok) { h.right++; h.streak = (h.streak > 0 ? h.streak : 0) + 1; }
+    if(ok) { h.right++; h.streak = wrongsNextStreak(h, false); }
     else { h.wrong++; h.streak = 0; item._nthWrong = h.wrong; }
     h.last = Date.now(); h.conf = 'blitz'; h.topic = String(item.topic || '');
     DRILL_HISTORY[k] = h;
@@ -9634,7 +10053,6 @@ function _blitzRecordAttempt(item, picked) {
     else {
         s.wrong++;
         s.flagged.push(item.question_text);
-        if((s.cardsMade || 0) < DRILL_MAX_CARDS_PER_SESSION && drillMakeCardFromFail(item)) s.cardsMade = (s.cardsMade || 0) + 1;
     }
     s.perQ.push({ q: String(item.question_text).slice(0, 90), pick: picked, ok: ok, nw: item._nthWrong || 0 });
 }
@@ -9672,6 +10090,7 @@ function blitzAnswer(letter) {
     const ex = $('blitz-explanation');
     ex.textContent = item.explanation || '(no explanation in the channel for this one)';
     const mis = $('blitz-misclick'); if(mis) mis.style.display = ok ? 'none' : 'inline-block';
+    const mkc = $('blitz-mkcard'); if(mkc) mkc.style.display = ok ? 'none' : 'inline-block';
     $('blitz-reveal').style.display = '';
     // v128.1: read the answer back; the auto-advance countdown starts when it finishes
     if(_blitzVoiceOn && _blitzReadback !== 'off' && ('speechSynthesis' in window)) {
@@ -9818,7 +10237,7 @@ function _blitzRenderDebrief(s, rate, answered, usedMin) {
         '<div><div class="dash-lbl">SCORE</div><div style="font-size:1.4rem; font-weight:800; color:' + (rate >= 70 ? 'var(--ok)' : 'var(--warn, #ffab00)') + ';">' + rate + '%</div></div>' +
         '<div><div class="dash-lbl">ANSWERED</div><div style="font-size:1.4rem; font-weight:800;">' + answered + '</div></div>' +
         '<div><div class="dash-lbl">PACE</div><div style="font-size:1.4rem; font-weight:800;">' + pace + 's/Q</div></div>' +
-        '<div><div class="dash-lbl">CARDS MADE</div><div style="font-size:1.4rem; font-weight:800;">' + (s.cardsMade || 0) + '</div></div>' +
+        '<div><div class="dash-lbl">TO FIX</div><div style="font-size:1.4rem; font-weight:800;">' + wrongs.length + '</div></div>' +
         '</div></div>';
     if(wrongs.length) {
         html += '<div class="blitz-debrief-card"><div class="dash-lbl">✗ WRONGS (' + wrongs.length + ')</div>';
@@ -9833,6 +10252,7 @@ function _blitzRenderDebrief(s, rate, answered, usedMin) {
     }
     html += '<div class="row" style="justify-content:center; gap:8px; margin-top:14px;">' +
         '<button class="btn btn-sm" style="background:var(--accent2); color:#111;" onclick="openBlitz()">⚡ Again</button>' +
+        (wrongs.length ? '<button class="btn btn-sm btn-ghost" onclick="openWrongs()">✗ Wrongs</button>' : '') +
         '<button class="btn btn-sm btn-ghost" onclick="show(\'v-setup\'); applyTheme();">🏠 Home</button></div>';
     d.innerHTML = html;
     d.style.display = '';
@@ -11615,6 +12035,7 @@ function applyFlashcardSearch() {
         // V84: Date range filter
         const created = item.createdAt || 0;
         const matchesDate = (dateFrom === 0 && dateTo === Infinity) || (created >= dateFrom && created <= dateTo);
+        if(fcSearchQuery === "" && isParkedCard(item)) return false;   // v129: old auto-made cards; still searchable
         return isDue && matchesDate && (fcSearchQuery === "" || matchesSearch);
     });
     // V82/V114.30: Spaced repetition priority sort. Cards with lower ease
@@ -14751,7 +15172,7 @@ function computeReadiness() {
     // --- 3. Flashcard health (25%) ---
     let fcHealth = 0;
     let fcBacklog = 0;
-    const bank = Array.isArray(REVIEW_BANK) ? REVIEW_BANK : [];
+    const bank = (Array.isArray(REVIEW_BANK) ? REVIEW_BANK : []).filter(c => !isParkedCard(c));   // v129
     if(bank.length > 0) {
         const now = Date.now();
         const mature = bank.filter(c => c && c.srsState === 'review' && !c.isLeech).length;
@@ -18026,6 +18447,7 @@ async function drillHistoryPull(timeoutMs) {
 setTimeout(() => {
     drillHistoryPull(8000).then(n => {
         if(n) logDebug('v122 drill-history pull: ' + n + ' question(s) updated from cloud');
+        wrongsRenderHome();   // v129
     });
 }, 6000);
 
@@ -18174,16 +18596,16 @@ function showPostOpReview(snap, isReplay) {
             vital('ANSWERED', snap.correct + '/' + snap.answered) +
             vital('PACE', snap.pace + 's/Q') +
             vital('TIME', snap.usedMin + 'm') +
-            vital('CARDS MADE', snap.cardsMade, snap.cardsMade ? 'var(--accent3)' : null) +
+            (snap.cardsMade ? vital('CARDS MADE', snap.cardsMade, 'var(--accent3)') : vital('TO FIX', snap.wrong, snap.wrong ? 'var(--err-red)' : null)) +
             vital('LUCKY', (snap.lucky || []).length, (snap.lucky || []).length ? '#ffab00' : null) +
             (snap.repeats ? vital('REPEAT WRONGS', snap.repeats, 'var(--err-red)') : '') +
         '</div>' +
-        _postOpSection('⚠ CONFIDENT & WRONG', 'Knowledge gaps — you were sure, and wrong. These made SRS cards tagged “know”.', 'var(--err-red)', snap.confWrong) +
-        _postOpSection('✗ WRONG, HESITANT', 'Retrieval slips — cards tagged “retrieval”.', 'var(--err-soft)', snap.hesWrong) +
+        _postOpSection('⚠ CONFIDENT & WRONG', 'You were sure, and wrong. Read these first.', 'var(--err-red)', snap.confWrong) +
+        _postOpSection('✗ WRONG, HESITANT', 'You weren’t sure, and it was wrong.', 'var(--err-soft)', snap.hesWrong) +
         ((snap.lucky || []).length ?
             '<div style="margin-top:14px;">' +
                 '<div style="font-family:\'Bebas Neue\',sans-serif;font-size:1.05rem;letter-spacing:1px;color:#ffab00;">🍀 LUCKY GUESSES (' + snap.lucky.length + ')</div>' +
-                '<div style="font-size:0.68rem;opacity:0.88;margin:3px 0 9px;">Right but hesitant — held at streak 1, they resurface soon. No card made.</div>' +
+                '<div style="font-size:0.68rem;opacity:0.88;margin:3px 0 9px;">Right but hesitant — held at streak 1, they resurface soon.</div>' +
                 luckyRows +
             '</div>' : '') +
         ((snap.topicWrongs || []).length ?
@@ -18192,7 +18614,8 @@ function showPostOpReview(snap, isReplay) {
                 '<div style="margin-top:8px;">' + topicChips + '</div>' +
             '</div>' : '') +
         '<div style="margin-top:16px;padding-top:12px;border-top:1px solid var(--stroke);display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">' +
-            '<div style="font-size:0.68rem;opacity:0.88;">' + (snap.wrong > 0 ? 'Your ' + snap.wrong + ' fail' + (snap.wrong > 1 ? 's' : '') + ' now lead the next session’s queue.' : 'Clean list — nothing re-queued.') + '</div>' +
+            '<div style="font-size:0.68rem;opacity:0.88;">' + (snap.wrong > 0 ? 'Your ' + snap.wrong + ' fail' + (snap.wrong > 1 ? 's' : '') + ' went to Wrongs. Get each right on two different days.' : 'Clean list — nothing re-queued.') + '</div>' +
+            (snap.wrong > 0 ? '<button class="btn btn-sm btn-ghost" onclick="closePostOpReview(); openWrongs();">✗ Wrongs</button>' : '') +
             '<button class="btn btn-sm" style="background:var(--accent2);color:#111;" onclick="closePostOpReview()">Done</button>' +
         '</div>';
     overlay.appendChild(box);
@@ -18327,7 +18750,7 @@ function _debriefBodyHtml(s, bank) {
                 _debriefChip('CONF-WRONG', confWrong.length, confWrong.length ? 'var(--err-red)' : null) +
                 _debriefChip('HESITANT-WRONG', hesWrong.length, hesWrong.length ? 'var(--err-soft)' : null) +
                 _debriefChip('LUCKY', lucky.length, lucky.length ? '#ffab00' : null) +
-                _debriefChip('CARDS MADE', s.reclearCardsMade || 0, (s.reclearCardsMade || 0) ? 'var(--accent3)' : null) +
+                (s.reclearCardsMade ? _debriefChip('CARDS MADE', s.reclearCardsMade, 'var(--accent3)') : '') +
             '</div>' +
             _postOpSection('⚠ CONFIDENT & WRONG', 'Knowledge gaps — you were sure, and wrong.', 'var(--err-red)', confWrong) +
             _postOpSection('✗ WRONG, HESITANT', 'Retrieval slips.', 'var(--err-soft)', hesWrong) +
@@ -18361,7 +18784,7 @@ function _debriefBodyHtml(s, bank) {
                 _debriefChip('WRONG', s.reclearFlagged.length, 'var(--err-red)') +
                 _debriefChip('CONF-WRONG', s.reclearConfidentWrong || 0, (s.reclearConfidentWrong || 0) ? 'var(--err-red)' : null) +
                 _debriefChip('LUCKY', s.reclearLuckyGuess || 0, (s.reclearLuckyGuess || 0) ? '#ffab00' : null) +
-                _debriefChip('CARDS MADE', s.reclearCardsMade || 0, (s.reclearCardsMade || 0) ? 'var(--accent3)' : null) +
+                (s.reclearCardsMade ? _debriefChip('CARDS MADE', s.reclearCardsMade, 'var(--accent3)') : '') +
             '</div>' +
             _postOpSection('✗ WRONG ANSWERS', 'Every wrong from this session, matched back to the bank for the correct answer + explanation.', 'var(--err-red)', wrongs) +
             _debriefTopicChips(topicCounts);
@@ -18381,7 +18804,7 @@ function _renderDrillDebriefCard(s) {
     card.innerHTML = '<div class="dash-lbl" style="text-align:center; margin-bottom:10px; color:var(--accent);">🧾 Post-Op Analysis — In-App Drill</div>' +
         '<div id="ss-drill-debrief-body" style="font-size:0.7rem;opacity:0.85;">Matching questions against the bank…</div>';
     const token = ++_debriefRenderToken;
-    _debriefGetBank().then(bank => {
+    (s.reclearScope === 'wrongs' ? _wrongsAllBanks() : _debriefGetBank()).then(bank => {   // v129: a Wrongs run mixes banks
         if(token !== _debriefRenderToken) return;   // user opened a different session meanwhile
         const body = $('ss-drill-debrief-body');
         if(body) body.innerHTML = _debriefBodyHtml(s, bank);
@@ -18494,7 +18917,7 @@ function _blitzDebriefBodyHtml(s, bank) {
             _debriefChip('PACE', pace + 's/Q') +
             _debriefChip('WRONG', wrongN, wrongN ? 'var(--err-red)' : null) +
             _debriefChip('REPEAT WRONGS', repeats, repeats ? 'var(--err-red)' : null) +
-            _debriefChip('CARDS MADE', s.blitzCardsMade || 0, (s.blitzCardsMade || 0) ? 'var(--accent3)' : null) +
+            (s.blitzCardsMade ? _debriefChip('CARDS MADE', s.blitzCardsMade, 'var(--accent3)') : '') +
         '</div>' +
         '<div style="font-size:0.66rem;opacity:0.85;margin-top:10px;text-align:center;line-height:1.45;">' + notes + '</div>' +
         (wrongs.length
@@ -18637,7 +19060,7 @@ renderHero();
 window.addEventListener('load', function() { setTimeout(renderHero, 400); });
 
 // --- Bottom tab bar: navigation only, synced from _showView, hidden in focus flows.
-const _V126_TAB_FOR_VIEW = { 'v-setup': 'home', 'v-flashcards': 'cards', 'v-history': 'stats', 'v-session-summary': 'stats', 'v-tracker': 'plan', 'v-bank': 'bank', 'v-postop-review': 'bank' };
+const _V126_TAB_FOR_VIEW = { 'v-setup': 'home', 'v-wrongs': 'home', 'v-flashcards': 'cards', 'v-history': 'stats', 'v-session-summary': 'stats', 'v-tracker': 'plan', 'v-bank': 'bank', 'v-postop-review': 'bank' };
 const _V126_FOCUS_VIEWS = { 'v-timer': 1, 'v-score': 1, 'v-reclear': 1, 'v-blitz': 1 };   // v127: blitz is a focus view too
 function _tabGo(key) {
     try {
@@ -18655,6 +19078,7 @@ function _syncTabbar(id) {
     const tab = _V126_TAB_FOR_VIEW[id];
     bar.querySelectorAll('.tabbar-btn').forEach(b => b.classList.toggle('on', b.id === 'tabbar-' + tab));
 }
+try { wrongsRenderHome(); } catch(e) {}   // v129
 try { const _av = document.querySelector('.view.active'); _syncTabbar(_av ? _av.id : 'v-setup'); } catch(e) {}
 
 // --- Drill scope buttons: mark the loaded scope (filled = loaded, not "suggested").
