@@ -3,7 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>MRCS QBank Tracker Pro Max — v129.3 (exam 13 Jan 2027)</title>
+<title>MRCS QBank Tracker Pro Max — v129.4 (exam 13 Jan 2027)</title>
+<!-- v129.4 a highlight follows the words while they are read aloud (Blitz + Drill) -->
 <!-- v129.3 read aloud in Drill too (same voice + speed settings as Blitz), Read question button in both -->
 <!-- v129.2 blitz audio: iPhone uses the voice chosen in Settings (Premium voices), Silent-mode notice, slow-start speech no longer cancelled -->
 <!-- v128.0 recall papers: year-wise exam-recall banks as Drill scopes -->
@@ -3135,6 +3136,11 @@
 .bz-sel option { color: #111; }
 .say-btn { background: none; border: 1.5px solid var(--accent2); border-radius: 999px; color: var(--accent2); font: inherit; font-size: 0.78rem; font-weight: 700; min-height: 44px; padding: 0 14px; cursor: pointer; touch-action: manipulation; white-space: nowrap; }
 .say-btn:active { opacity: 0.6; }
+/* v129.4: highlight that follows the read-aloud. Sits behind the text (z -1 inside the host). */
+.rc-content, #blitz-run { position: relative; isolation: isolate; }
+.say-mark { position: absolute; z-index: -1; pointer-events: none; border-radius: 5px; background: color-mix(in srgb, var(--accent2) 25%, transparent); box-shadow: 0 2.5px 0 color-mix(in srgb, var(--accent2) 60%, var(--fg, #fff)); }
+.say-mark.glide { transition: left 0.09s linear, width 0.09s linear; }
+@media (prefers-reduced-motion: reduce) { .say-mark.glide { transition: none; } }
 .bz-mute { font-size: 0.85rem; line-height: 1.4; margin: 12px 0 0; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--stroke); text-align: left; }
 .bz-mute.warn { border-color: var(--warn); }
 .bz-note { font-size: 0.7rem; opacity: 0.65; margin-top: 6px; }
@@ -9917,16 +9923,167 @@ function _blitzSetBlocked(b) {
     _blitzSpeechBlocked = b;
     _blitzMuteNotice();
 }
+// ===== v129.4: a highlight follows the read-aloud =====
+// The spoken text differs from the screen text ("85/50 mmHg" is said as "85 over 50
+// millimetres of mercury"), so the two word lists are aligned (LCS) and each spoken word
+// points at a word on screen. Voices that report every word get a word highlight; the
+// ones that don't (Chrome's Google voices) get the current sentence, timed by estimate.
+// Only an overlay is drawn: question/option markup is never touched.
+const _SAY_TOK = /\d+|\p{L}+(?:['’]\p{L}+)*/gu;
+let _sayTrack = null, _sayTimer = null, _saySettle = null, _sayMarks = [];
+let _sayCps = 14;            // characters a second at speed 1, learned as chunks finish
+const _sayWordy = {};        // voice name -> does it report each word?
+function _sayQ(p) { return [$(p + '-qtext'), _blitzReadOpts ? $(p + '-options') : null]; }
+function _sayA(p) { return [document.querySelector('#' + p + '-options .correct'), _blitzReadback === 'why' ? $(p + '-explanation') : null]; }
+function _sayHide() {
+    clearInterval(_sayTimer); clearTimeout(_saySettle);
+    _sayMarks.forEach(m => m.remove());
+    _sayMarks = [];
+}
+function _sayClear() { _sayTrack = null; _sayHide(); }
+function _sayPrepare(els, chunks) {
+    const words = [], shown = [], said = [];
+    els.forEach(el => {
+        if(!el) return;
+        const tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        while(tw.nextNode()) for(const m of tw.currentNode.data.matchAll(/\S+/g)) {
+            const tk = [...m[0].matchAll(_SAY_TOK)];
+            if(!tk.length || shown.length > 1500) continue;
+            const z = tk[tk.length - 1];
+            words.push({ node: tw.currentNode, s: m.index + tk[0].index, e: m.index + z.index + z[0].length });
+            tk.forEach(t => shown.push({ t: t[0].toLowerCase(), w: words.length - 1 }));
+        }
+    });
+    let g = 0;
+    chunks.forEach((c, ci) => {
+        let end = 0, len = 0;   // len = words so far in this sentence; a lone "A." stays with its option
+        g++;
+        for(const m of c.matchAll(_SAY_TOK)) {
+            if(/[.!?;:]\s/.test(c.slice(end, m.index)) && len && !(len === 1 && said[said.length - 1].t.length === 1)) { g++; len = 0; }
+            said.push({ t: m[0].toLowerCase(), c: ci, s: m.index, e: end = m.index + m[0].length, g: g, w: -1 });
+            len++;
+        }
+    });
+    const n = said.length, m = shown.length, W = m + 1;
+    if(!n || !m) return null;
+    const dp = new Uint16Array((n + 1) * W);
+    for(let i = n - 1; i >= 0; i--) for(let j = m - 1; j >= 0; j--)
+        dp[i * W + j] = said[i].t === shown[j].t ? dp[(i + 1) * W + j + 1] + 1 : Math.max(dp[(i + 1) * W + j], dp[i * W + j + 1]);
+    const hit = new Array(n).fill(-1);
+    for(let i = 0, j = 0; i < n && j < m;) {
+        if(said[i].t === shown[j].t) hit[i++] = j++;
+        else if(dp[(i + 1) * W + j] >= dp[i * W + j + 1]) i++;
+        else j++;
+    }
+    // words with no twin on screen: share out the unmatched screen words, else stay put
+    for(let i = 0, prev = -1; i < n;) {
+        if(hit[i] >= 0) { prev = hit[i]; said[i].w = shown[prev].w; i++; continue; }
+        let k = i; while(k < n && hit[k] < 0) k++;
+        const free = Math.min((k < n ? hit[k] : m) - prev - 1, k - i);
+        for(let q = i; q < k; q++) {
+            const j = free > 0 ? prev + 1 + Math.floor((q - i) * free / (k - i)) : prev;
+            said[q].w = j >= 0 ? shown[j].w : -1;
+        }
+        if(free > 0) prev += free;
+        i = k;
+    }
+    return { words: words, said: said, chunks: chunks, key: '', c: 0, t0: 0, heard: false, at: null, free: false };
+}
+function _sayPaint(t, ids) {
+    const ws = [...new Set(ids)].filter(i => i >= 0).map(i => t.words[i]).filter(w => w.node.isConnected);
+    const host = ws.length && ws[0].node.parentElement.closest('.rc-content, #blitz-run');
+    if(!host) return;
+    const lines = [];
+    ws.forEach(w => {
+        const r = document.createRange();
+        r.setStart(w.node, w.s); r.setEnd(w.node, w.e);
+        for(const b of r.getClientRects()) {
+            const p = lines[lines.length - 1];
+            if(p && p.par === w.node.parentElement && Math.abs(p.t - b.top) < 4) p.r = Math.max(p.r, b.right);
+            else if(b.width) lines.push({ par: w.node.parentElement, l: b.left, t: b.top, r: b.right, b: b.bottom });
+        }
+    });
+    if(!lines.length) return;
+    const h = host.getBoundingClientRect();
+    while(_sayMarks.length > lines.length) _sayMarks.pop().remove();
+    lines.forEach((l, i) => {
+        let el = _sayMarks[i];
+        const top = Math.round(l.t - h.top - host.clientTop) + 'px';
+        if(!el || el.parentElement !== host) {
+            if(el) el.remove();
+            el = _sayMarks[i] = document.createElement('div');
+            el.setAttribute('aria-hidden', 'true');
+            host.appendChild(el);
+        }
+        el.className = 'say-mark' + (el.style.top === top ? ' glide' : '');   // slide along a line, jump between lines
+        el.style.top = top;
+        el.style.left = (l.l - h.left - host.clientLeft - 3) + 'px';
+        el.style.width = (l.r - l.l + 6) + 'px';
+        el.style.height = (l.b - l.t) + 'px';
+    });
+    // keep the spoken words on screen, unless he has touched or scrolled during this reading
+    const app = $('app'), low = Math.min(window.innerHeight, app.getBoundingClientRect().bottom) - 16;
+    if(!t.free && lines[0].b > low) {
+        const calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+        app.scrollBy({ top: lines[lines.length - 1].b - low + 80, behavior: calm ? 'auto' : 'smooth' });
+    }
+}
+function _sayShow(t, ids) {
+    t.at = ids;
+    _sayPaint(t, ids);
+    clearTimeout(_saySettle);   // once more after the question's entry animation has settled
+    _saySettle = setTimeout(() => { if(t === _sayTrack && t.at === ids && _sayMarks.length) _sayPaint(t, ids); }, 380);
+}
+function _sayChunkStart(t, c) {
+    if(!t || t !== _sayTrack) return;
+    t.c = c; t.t0 = Date.now(); t.heard = false;
+    clearInterval(_sayTimer);
+    if(_sayWordy[t.key] === true) return;
+    let g = -1;
+    const guess = () => {
+        if(t !== _sayTrack || t.heard) { clearInterval(_sayTimer); return; }
+        const ms = Date.now() - t.t0;
+        if(_sayWordy[t.key] !== false && ms < 700) return;   // give word reports a chance first
+        const pos = ms / 1000 * _sayCps * _blitzRate, mine = t.said.filter(x => x.c === c);
+        const cur = mine.filter(x => x.s <= pos).pop() || mine[0];
+        if(!cur || cur.g === g) return;
+        g = cur.g;
+        _sayShow(t, mine.filter(x => x.g === g).map(x => x.w));
+    };
+    _sayTimer = setInterval(guess, 120);
+    guess();
+}
+function _sayBoundary(t, c, e) {
+    if(!t || t !== _sayTrack || (e.name && e.name !== 'word')) return;
+    t.heard = true;
+    _sayWordy[t.key] = true;
+    const x = t.said.find(x => x.c === c && x.e > e.charIndex);
+    if(x && x.w >= 0) _sayShow(t, [x.w]);
+}
+function _sayChunkEnd(t, c) {
+    if(!t || t !== _sayTrack) return;
+    const secs = (Date.now() - t.t0) / 1000;
+    _sayWordy[t.key] = t.heard;
+    if(secs > 1) _sayCps = Math.min(25, Math.max(7, (_sayCps + t.chunks[c].length / secs / _blitzRate) / 2));
+    if(c === t.chunks.length - 1) _sayClear();
+}
+['touchmove', 'wheel', 'pointerdown'].forEach(ev => document.addEventListener(ev, () => { if(_sayTrack) _sayTrack.free = true; }, { passive: true }));
+
 // onDone fires once when the last chunk ends (or a safety timer elapses);
 // never fires if the speech was superseded or stopped.
-function _blitzSpeak(text, onDone, force) {
+// els (v129.4): the elements on screen that hold this text, for the highlight.
+function _blitzSpeak(text, onDone, force, els) {
     const gen = ++_blitzSpeakGen;
+    _sayClear();
     let fired = false;
-    const done = () => { if(fired || gen !== _blitzSpeakGen) return; fired = true; if(onDone) onDone(); };
+    const done = () => { if(fired || gen !== _blitzSpeakGen) return; fired = true; _sayHide(); if(onDone) onDone(); };
     if(!(_blitzVoiceOn || force) || !('speechSynthesis' in window) || !text) { done(); return; }
     let chunks;
     try { chunks = _blitzChunks(_blitzSpeechText(text)); } catch(e) { done(); return; }
     if(!chunks.length) { done(); return; }
+    let track = null;
+    try { track = els ? _sayPrepare(els, chunks) : null; } catch(e) {}   // never let the highlight stop the voice
+    _sayTrack = track;
     // v128.9 (iOS Safari): speak() straight after cancel() is silently dropped, and
     // the engine can sit "paused" after the tab was backgrounded. Only cancel when
     // something is actually queued, then give WebKit a beat before speaking.
@@ -9940,19 +10097,24 @@ function _blitzSpeak(text, onDone, force) {
         if(gen !== _blitzSpeakGen) return;
         const v = useVoice ? _blitzPickVoice() : null;
         _blitzUtterRefs = [];
+        if(track) track.key = v ? v.name : '';
         chunks.forEach((c, i) => {
             const u = new SpeechSynthesisUtterance(c);
             if(v) { u.voice = v; u.lang = v.lang; } else u.lang = 'en-GB';
             u.rate = _blitzRate;
             u.pitch = 1;
             u.volume = 1;
-            if(i === 0) u.onstart = () => {
+            u.onboundary = e => _sayBoundary(track, i, e);
+            u.onstart = () => {
+                try { _sayChunkStart(track, i); } catch(e) {}
+                if(i) return;
                 started = true;
                 _blitzSetBlocked(false);
                 // only now is it certain the voice was at fault, not the Silent switch
                 if(suspect && !useVoice) { _blitzBadVoices[suspect] = true; _blitzVoice = null; try { _blitzRenderVoiceControls(); } catch(e) {} }
             };
-            if(i === chunks.length - 1) { u.onend = done; u.onerror = () => { if(!started && useVoice && v) return; done(); }; }
+            u.onend = () => { try { _sayChunkEnd(track, i); } catch(e) {} if(i === chunks.length - 1) done(); };
+            if(i === chunks.length - 1) { u.onerror = () => { if(!started && useVoice && v) return; done(); }; }
             _blitzUtterRefs.push(u);
             try { ss.speak(u); } catch(e) {}
         });
@@ -9976,6 +10138,7 @@ function _blitzSpeak(text, onDone, force) {
 }
 function _blitzSpeechStop() {
     _blitzSpeakGen++;
+    _sayClear();
     if('speechSynthesis' in window) { try { if(speechSynthesis.speaking || speechSynthesis.pending) _blitzCancelAt = Date.now(); speechSynthesis.cancel(); } catch(e) {} }
 }
 // v128.3: question + options as spoken text ("A. Sepsis. B. Hypovolaemia. ...")
@@ -10163,7 +10326,7 @@ function blitzRenderCurrent() {
         b.onclick = () => blitzAnswer(L);
         wrap.appendChild(b);
     });
-    _blitzSpeak(_blitzQuestionSpeech(item));
+    _blitzSpeak(_blitzQuestionSpeech(item), null, false, _sayQ('blitz'));
     _blitzRenderClock();
 }
 
@@ -10233,7 +10396,7 @@ function blitzAnswer(letter) {
         const track = $('blitz-ring-track'), ring = $('blitz-ring');
         if(track) track.style.display = _blitzPace > 0 ? '' : 'none';
         if(ring) ring.style.width = '100%';
-        _blitzSpeak(_blitzReadbackText(item, ok), () => _blitzAfterSpeech(item));
+        _blitzSpeak(_blitzReadbackText(item, ok), () => _blitzAfterSpeech(item), false, _sayA('blitz'));
     } else {
         _blitzSpeechStop();   // v128.3: don't keep reading options after the tap
         _blitzStartAdvance();
@@ -10251,13 +10414,13 @@ function _blitzAfterSpeech(item) {
 function blitzReread() {
     const s = blitzSession; if(!s) return;
     const item = s.items[s.idx]; if(!item) return;
-    if(!item._recorded) { _blitzSpeak(_blitzQuestionSpeech(item), null, true); return; }
+    if(!item._recorded) { _blitzSpeak(_blitzQuestionSpeech(item), null, true, _sayQ('blitz')); return; }
     const held = _blitzHeld;
     _blitzClearAdvance();
     _blitzAwaitSpeech = true;
     if(held) { _blitzHeld = true; const hold = $('blitz-hold'); if(hold) hold.textContent = '▶ Resume'; }
     const ring = $('blitz-ring'); if(ring) ring.style.width = '100%';
-    _blitzSpeak(_blitzQuestionSpeech(item), () => _blitzAfterSpeech(item), true);
+    _blitzSpeak(_blitzQuestionSpeech(item), () => _blitzAfterSpeech(item), true, _sayQ('blitz'));
 }
 
 // ===== v129.3: read aloud in Drill (also Wrongs + past papers, which run through it) =====
@@ -10266,16 +10429,16 @@ var _drillVoiceOn = localStorage.getItem('mrcs-drill-voice') !== '0';
 function _drillItem() { return reclearSession ? reclearSession.items[reclearSession.idx] : null; }
 function _drillSayQuestion() {
     const item = _drillItem();
-    if(_drillVoiceOn && item) _blitzSpeak(_blitzQuestionSpeech(item), null, true);
+    if(_drillVoiceOn && item) _blitzSpeak(_blitzQuestionSpeech(item), null, true, _sayQ('reclear'));
     else _blitzSpeechStop();
 }
 function _drillSayAnswer(item) {
-    if(_drillVoiceOn && _blitzReadback !== 'off') _blitzSpeak(_blitzReadbackText(item, item._objCorrect), null, true);
+    if(_drillVoiceOn && _blitzReadback !== 'off') _blitzSpeak(_blitzReadbackText(item, item._objCorrect), null, true, _sayA('reclear'));
     else _blitzSpeechStop();   // don't keep reading the question once it's answered
 }
 function drillReread() {
     const item = _drillItem();
-    if(item) _blitzSpeak(_blitzQuestionSpeech(item), null, true);
+    if(item) _blitzSpeak(_blitzQuestionSpeech(item), null, true, _sayQ('reclear'));
 }
 function _drillRenderVoice() {
     document.querySelectorAll('.drill-voice-btn').forEach(b => {
