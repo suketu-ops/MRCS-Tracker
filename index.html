@@ -3,7 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>MRCS QBank Tracker Pro Max — v129.4 (exam 13 Jan 2027)</title>
+<title>MRCS QBank Tracker Pro Max — v129.5 (exam 13 Jan 2027)</title>
+<!-- v129.5 read-aloud highlight for Google voices: a short phrase, timed to the voice, instead of the whole sentence -->
 <!-- v129.4 a highlight follows the words while they are read aloud (Blitz + Drill) -->
 <!-- v129.3 read aloud in Drill too (same voice + speed settings as Blitz), Read question button in both -->
 <!-- v129.2 blitz audio: iPhone uses the voice chosen in Settings (Premium voices), Silent-mode notice, slow-start speech no longer cancelled -->
@@ -9883,11 +9884,18 @@ function _blitzSpeechText(t) {
     subs.forEach(([re, to]) => { x = x.replace(re, to); });
     return x.replace(/\.\s*\./g, '.').replace(/([?!:])\s*\./g, '$1').trim();
 }
-function _blitzChunks(text) {
-    const parts = String(text).match(/[^.!?;]+[.!?;]*\s*/g) || [String(text)];
+// join (v129.5): sentences are packed together up to this many characters. Voices that don't
+// report words get shorter pieces, because each new piece re-syncs the highlight.
+function _blitzChunks(text, join) {
+    join = join || 200;
+    const parts = [];   // v129.5: "6.2" is not a sentence end, and "B." stays with its option
+    (String(text).match(/(?:[^.!?;]|\.(?=\d))+[.!?;]*\s*/g) || [String(text)]).forEach(p => {
+        if(parts.length && /^\s*[A-H]\.\s*$/.test(parts[parts.length - 1])) parts[parts.length - 1] += p;
+        else parts.push(p);
+    });
     const out = []; let cur = '';
     parts.forEach(p => {
-        if((cur + p).length > 200 && cur) { out.push(cur.trim()); cur = ''; }
+        if((cur + p).length > join && cur) { out.push(cur.trim()); cur = ''; }
         if(p.length > 200) {   // very long clause: split on commas, then hard-wrap
             p.split(/,\s*/).map((q, i, a) => i < a.length - 1 ? q + ',' : q).forEach(q => {
                 while(q.length > 200) { out.push(q.slice(0, 200)); q = q.slice(200); }
@@ -9897,7 +9905,7 @@ function _blitzChunks(text) {
         } else cur += p;
     });
     if(cur.trim()) out.push(cur.trim());
-    return out.filter(c => /[a-z0-9]/i.test(c)).slice(0, 24);
+    return out.filter(c => /[a-z0-9]/i.test(c)).slice(0, join < 200 ? 48 : 24);
 }
 // v129.2: iOS 27 never starts speech while the iPhone is on Silent (WebKit bug 333519).
 // No web API can read the switch or override it for speechSynthesis, so say so on screen.
@@ -9927,11 +9935,21 @@ function _blitzSetBlocked(b) {
 // The spoken text differs from the screen text ("85/50 mmHg" is said as "85 over 50
 // millimetres of mercury"), so the two word lists are aligned (LCS) and each spoken word
 // points at a word on screen. Voices that report every word get a word highlight; the
-// ones that don't (Chrome's Google voices) get the current sentence, timed by estimate.
+// ones that don't (Chrome's Google voices) get a moving phrase of up to 3 words, timed by
+// estimate (v129.5). Pace measured on Google UK English Female, 33 sentences, 25 Dec 2026:
+// 173ms a syllable, 312ms a comma, 253ms a full stop, 659ms fixed; a sentence's length comes
+// out 0.23s off on average (14 letters a second: 0.76s). _sayPace then follows the voice.
 // Only an overlay is drawn: question/option markup is never touched.
 const _SAY_TOK = /\d+|\p{L}+(?:['’]\p{L}+)*/gu;
 let _sayTrack = null, _sayTimer = null, _saySettle = null, _sayMarks = [];
-let _sayCps = 14;            // characters a second at speed 1, learned as chunks finish
+const _SAY_SYL = 173, _SAY_COMMA = 312, _SAY_STOP = 253, _SAY_FIXED = 659;
+const _sayPace = {};         // voice name -> how much slower (>1) or faster than the measured voice
+function _saySyllables(w) {
+    if(/^\d+$/.test(w)) return w.length === 1 ? 1.2 : w.length === 2 ? 2.6 : w.length * 1.4;
+    if(w.length > 1 && (w === w.toUpperCase() || /^I+[ab]?$/.test(w) || !/[aeiouy]/i.test(w))) return w.length * 1.6;   // ECG, IIb, Hb: spelled out
+    const x = w.toLowerCase();
+    return ((x.length > 3 ? x.replace(/e$/, '') : x).match(/[aeiouy]+/g) || [1]).length;
+}
 const _sayWordy = {};        // voice name -> does it report each word?
 function _sayQ(p) { return [$(p + '-qtext'), _blitzReadOpts ? $(p + '-options') : null]; }
 function _sayA(p) { return [document.querySelector('#' + p + '-options .correct'), _blitzReadback === 'why' ? $(p + '-explanation') : null]; }
@@ -9955,14 +9973,19 @@ function _sayPrepare(els, chunks) {
         }
     });
     let g = 0;
-    chunks.forEach((c, ci) => {
-        let end = 0, len = 0;   // len = words so far in this sentence; a lone "A." stays with its option
+    const total = chunks.map((c, ci) => {
+        let end = 0, len = 0, at = 0;   // len = words so far in this phrase; at = ms into the piece
         g++;
         for(const m of c.matchAll(_SAY_TOK)) {
-            if(/[.!?;:]\s/.test(c.slice(end, m.index)) && len && !(len === 1 && said[said.length - 1].t.length === 1)) { g++; len = 0; }
-            said.push({ t: m[0].toLowerCase(), c: ci, s: m.index, e: end = m.index + m[0].length, g: g, w: -1 });
+            const gap = c.slice(end, m.index), stop = /[.!?]\s/.test(gap), pause = stop || /[,;:]\s/.test(gap);
+            const letter = len === 1 && stop && said[said.length - 1].t.length === 1;   // "A." stays with its option
+            if(len >= 3 || (pause && len && !letter)) { g++; len = 0; }
+            at += stop ? _SAY_STOP : pause ? _SAY_COMMA : gap === '.' ? _SAY_SYL : 0;   // 6.2: "six point two"
+            said.push({ t: m[0].toLowerCase(), c: ci, s: m.index, e: end = m.index + m[0].length, g: g, at: at, w: -1 });
+            at += _saySyllables(m[0]) * _SAY_SYL;
             len++;
         }
+        return at;
     });
     const n = said.length, m = shown.length, W = m + 1;
     if(!n || !m) return null;
@@ -9987,7 +10010,7 @@ function _sayPrepare(els, chunks) {
         if(free > 0) prev += free;
         i = k;
     }
-    return { words: words, said: said, chunks: chunks, key: '', c: 0, t0: 0, heard: false, at: null, free: false };
+    return { words: words, said: said, total: total, chunks: chunks, key: '', c: 0, t0: 0, heard: false, at: null, free: false };
 }
 function _sayPaint(t, ids) {
     const ws = [...new Set(ids)].filter(i => i >= 0).map(i => t.words[i]).filter(w => w.node.isConnected);
@@ -10040,17 +10063,19 @@ function _sayChunkStart(t, c) {
     clearInterval(_sayTimer);
     if(_sayWordy[t.key] === true) return;
     let g = -1;
+    const mine = t.said.filter(x => x.c === c);
     const guess = () => {
         if(t !== _sayTrack || t.heard) { clearInterval(_sayTimer); return; }
         const ms = Date.now() - t.t0;
         if(_sayWordy[t.key] !== false && ms < 700) return;   // give word reports a chance first
-        const pos = ms / 1000 * _sayCps * _blitzRate, mine = t.said.filter(x => x.c === c);
-        const cur = mine.filter(x => x.s <= pos).pop() || mine[0];
+        const pos = ms * _blitzRate / (_sayPace[t.key] || 1);
+        if(pos > t.total[c] + 2000) { _sayHide(); return; }   // the voice has stalled: don't point at nothing
+        const cur = mine.filter(x => x.at <= pos).pop() || mine[0];
         if(!cur || cur.g === g) return;
         g = cur.g;
         _sayShow(t, mine.filter(x => x.g === g).map(x => x.w));
     };
-    _sayTimer = setInterval(guess, 120);
+    _sayTimer = setInterval(guess, 50);
     guess();
 }
 function _sayBoundary(t, c, e) {
@@ -10064,7 +10089,8 @@ function _sayChunkEnd(t, c) {
     if(!t || t !== _sayTrack) return;
     const secs = (Date.now() - t.t0) / 1000;
     _sayWordy[t.key] = t.heard;
-    if(secs > 1) _sayCps = Math.min(25, Math.max(7, (_sayCps + t.chunks[c].length / secs / _blitzRate) / 2));
+    const p = (secs * 1000 * _blitzRate - _SAY_FIXED) / t.total[c], old = _sayPace[t.key] || 1;
+    if(!t.heard && t.total[c] > 1500 && p > 0.5 && p < 2) _sayPace[t.key] = old * 0.75 + Math.min(1.3, Math.max(0.75, p)) * 0.25;   // one odd piece can't throw it
     if(c === t.chunks.length - 1) _sayClear();
 }
 ['touchmove', 'wheel', 'pointerdown'].forEach(ev => document.addEventListener(ev, () => { if(_sayTrack) _sayTrack.free = true; }, { passive: true }));
@@ -10079,7 +10105,9 @@ function _blitzSpeak(text, onDone, force, els) {
     const done = () => { if(fired || gen !== _blitzSpeakGen) return; fired = true; _sayHide(); if(onDone) onDone(); };
     if(!(_blitzVoiceOn || force) || !('speechSynthesis' in window) || !text) { done(); return; }
     let chunks;
-    try { chunks = _blitzChunks(_blitzSpeechText(text)); } catch(e) { done(); return; }
+    const v0 = _blitzPickVoice(), silent = !!v0 && (v0.localService === false || _sayWordy[v0.name] === false);
+    if(silent && _sayWordy[v0.name] === undefined) _sayWordy[v0.name] = false;   // Google voices never report words
+    try { chunks = _blitzChunks(_blitzSpeechText(text), silent ? 100 : 200); } catch(e) { done(); return; }
     if(!chunks.length) { done(); return; }
     let track = null;
     try { track = els ? _sayPrepare(els, chunks) : null; } catch(e) {}   // never let the highlight stop the voice
