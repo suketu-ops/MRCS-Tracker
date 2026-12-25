@@ -3,7 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>MRCS QBank Tracker Pro Max — v129.2 (exam 13 Jan 2027)</title>
+<title>MRCS QBank Tracker Pro Max — v129.3 (exam 13 Jan 2027)</title>
+<!-- v129.3 read aloud in Drill too (same voice + speed settings as Blitz), Read question button in both -->
 <!-- v129.2 blitz audio: iPhone uses the voice chosen in Settings (Premium voices), Silent-mode notice, slow-start speech no longer cancelled -->
 <!-- v128.0 recall papers: year-wise exam-recall banks as Drill scopes -->
 <!-- v128.1 blitz voice: ranked natural voices + picker/speed, sentence-chunked speech, answer read-back -->
@@ -1857,6 +1858,10 @@
             <button class="btn btn-sm btn-ghost" style="font-size:0.6rem; padding:4px 10px;" onclick="reclearSetAllTopics(true)">All</button>
             <button class="btn btn-sm btn-ghost" style="font-size:0.6rem; padding:4px 10px;" onclick="reclearSetAllTopics(false)">None</button>
         </div>
+        <div class="row" style="justify-content:center; gap:10px; margin-top:12px; align-items:center;">
+            <button class="btn btn-sm btn-ghost drill-voice-btn" style="border-color:var(--stroke);" onclick="drillToggleVoice()">Read aloud: on</button>
+            <span style="font-size:0.75rem; opacity:0.85;">Voice and speed are set in Blitz.</span>
+        </div>
         <div class="row" style="justify-content:center; gap:12px; margin-top:14px;">
             <button class="btn btn-sm btn-ghost" onclick="closeReclearWizard()">Cancel</button>
             <button class="btn btn-sm" id="btn-reclear-start" style="background:var(--accent2); color:#111;" onclick="startReclearSession()" disabled>Start Re-Clear</button>
@@ -2894,9 +2899,11 @@
     <!-- v117a: single-screen drill — header (progress + timer), Q, options, confidence, reveal -->
     <div class="rc-header">
         <div class="rc-progress" id="reclear-progress-lbl">0 / 0</div>
+        <button type="button" class="say-btn" id="btn-drill-reread" onclick="drillReread()">🔊 Read question</button>
         <div class="rc-timer" id="reclear-timer">1:30</div>
     </div>
     <div class="bar-track" style="margin-bottom:14px;"><div class="bar-fill" id="reclear-bar" style="width:0%"></div></div>
+    <p class="bz-mute warn" id="drill-mute-run" role="status" style="display:none;"></p>
     <div class="rc-topic" id="reclear-topic-tag"></div>
     <div class="rc-qtext" id="reclear-qtext">Question text…</div>
     <div class="rc-options" id="reclear-options"></div>
@@ -2917,6 +2924,7 @@
         </div>
     </div>
     <div class="row" style="justify-content:center; gap:8px; margin-top:18px;">
+        <button class="btn btn-sm btn-ghost drill-voice-btn" style="border-color:var(--stroke);" onclick="drillToggleVoice()">Read aloud: on</button>
         <button class="btn btn-sm btn-ghost" style="border-color:var(--err-red); color:var(--err-red);" onclick="endReclearSession()">End Re-Clear</button>
     </div>
     </div>
@@ -3011,6 +3019,7 @@
     <div id="blitz-run" style="display:none;">
         <div class="rc-header">
             <div class="rc-progress" id="blitz-progress-lbl">0 · 0/0</div>
+            <button type="button" class="say-btn" id="btn-blitz-reread" onclick="blitzReread()">🔊 Read question</button>
             <div class="rc-timer" id="blitz-elapsed">0:00</div>
         </div>
         <p class="bz-mute warn" id="blitz-mute-run" role="status" style="display:none;"></p>
@@ -3124,6 +3133,8 @@
 .bz-lbl { font-size: 0.74rem; opacity: 0.75; margin-bottom: 6px; }
 .bz-sel { width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; min-height: 40px; font-size: 0.85rem; font-family: inherit; background: var(--bz-fill); color: inherit; border: 1px solid var(--bz-line); border-radius: 10px; padding: 6px 10px; }
 .bz-sel option { color: #111; }
+.say-btn { background: none; border: 1.5px solid var(--accent2); border-radius: 999px; color: var(--accent2); font: inherit; font-size: 0.78rem; font-weight: 700; min-height: 44px; padding: 0 14px; cursor: pointer; touch-action: manipulation; white-space: nowrap; }
+.say-btn:active { opacity: 0.6; }
 .bz-mute { font-size: 0.85rem; line-height: 1.4; margin: 12px 0 0; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--stroke); text-align: left; }
 .bz-mute.warn { border-color: var(--warn); }
 .bz-note { font-size: 0.7rem; opacity: 0.65; margin-top: 6px; }
@@ -7282,6 +7293,8 @@ function _showView(id) {
     const _prevView = document.querySelector('.view.active');
     document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));
     $(id).classList.add('active');
+    // v129.3: leaving Drill or Blitz (Home, swipe back, finish) stops the reading
+    if(_prevView && _prevView.id !== id && /^v-(reclear|blitz)$/.test(_prevView.id)) { try { _blitzSpeechStop(); } catch(e) {} }
     // v126: #app is one shared scroller — without this, a new section inherits the
     // old view's scroll offset (the drill header used to open hidden under the top bar).
     try {
@@ -8835,6 +8848,7 @@ function openReclearWizard() {
         $('reclear-parse-status').textContent = '';
         $('btn-reclear-start').disabled = true;
     }
+    _drillRenderVoice();
     try { _recallRenderChips(); } catch(e) {}   // v128: async; fills the past-paper row
     $('reclear-wizard').classList.add('active');
 }
@@ -9168,6 +9182,7 @@ function reclearTogglePause() {
         btn.classList.toggle('paused', _rcSessionPaused);
     }
     if(_rcSessionPaused) {
+        _blitzSpeechStop();   // v129.3
         _reclearStopTimer();
     } else {
         if(reclearSession) reclearSession.lastTickMs = Date.now();
@@ -9241,6 +9256,8 @@ function reclearRenderCurrent() {
     // (purely visual — input is never locked behind it).
     const _rcC = document.querySelector('#v-reclear .rc-content');
     if(_rcC) { _rcC.classList.remove('rc-enter'); void _rcC.offsetWidth; _rcC.classList.add('rc-enter'); }
+    _drillRenderVoice();
+    _drillSayQuestion();   // v129.3: inside the Start / Next tap, as iOS requires
 }
 
 // v117a: confidence gate now requires an option pick first
@@ -9289,6 +9306,7 @@ function reclearReveal() {
     _drillRecordAttempt(item);
     _drillRenderVerdict(item);
     $('reclear-reveal').style.display = 'block';
+    _drillSayAnswer(item);   // v129.3
 }
 
 // v119: advance only. The grade itself was recorded objectively at reveal, so this
@@ -9676,7 +9694,7 @@ function _blitzRenderControls() {
 function blitzToggleVoice() {
     _blitzVoiceOn = !_blitzVoiceOn;
     localStorage.setItem('mrcs-blitz-voice', _blitzVoiceOn ? '1' : '0');
-    if(!_blitzVoiceOn && ('speechSynthesis' in window)) { try { speechSynthesis.cancel(); } catch(e) {} }
+    if(!_blitzVoiceOn) { _blitzSpeechStop(); _blitzSetBlocked(false); }
     _blitzRenderControls();
 }
 function blitzSetPace(p) {
@@ -9774,6 +9792,7 @@ let _blitzVoiceName = localStorage.getItem('mrcs-blitz-voice-name') || '';
 let _blitzRate = (function(){ const r = parseFloat(localStorage.getItem('mrcs-blitz-rate') || '1'); return (isNaN(r) || r < 0.5 || r > 2) ? 1 : r; })();
 let _blitzReadback = localStorage.getItem('mrcs-blitz-readback') || 'answer';   // answer | why | off
 let _blitzSpeakGen = 0;
+let _blitzCancelAt = 0;   // v129.3: when speech was last cut off mid-flow
 const _blitzBadVoices = {};   // v128.9: names that produced no speech this page load
 let _blitzUtterRefs = [];     // v128.9: keep utterances alive (GC drops onend/onstart)
 const _blitzIsIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -9880,17 +9899,18 @@ let _blitzSpeechBlocked = false;   // last attempt never fired onstart
 function _blitzMuteNotice() {
     const setup = $('blitz-mute-setup'), run = $('blitz-mute-run');
     const msg = !_blitzSpeechBlocked ? 'To hear the questions, take your iPhone off Silent.'
-        : _blitzIsIOS ? 'No sound? Your iPhone is probably on Silent. Turn Silent mode off and the next question should be read aloud.'
+        : _blitzIsIOS ? 'No sound? Your iPhone is probably on Silent. Turn Silent mode off and try again.'
         : 'The voice didn’t start. Try another one in Voice & pace.';
     if(setup) {
         setup.textContent = msg;
         setup.classList.toggle('warn', _blitzSpeechBlocked);
         setup.style.display = _blitzVoiceOn && (_blitzIsIOS || _blitzSpeechBlocked) ? '' : 'none';
     }
-    if(run) {
-        run.textContent = msg;
-        run.style.display = _blitzVoiceOn && _blitzSpeechBlocked ? '' : 'none';
-    }
+    [run, $('drill-mute-run')].forEach(el => {
+        if(!el) return;
+        el.textContent = msg;
+        el.style.display = _blitzSpeechBlocked ? '' : 'none';
+    });
 }
 function _blitzSetBlocked(b) {
     if(_blitzSpeechBlocked === b) return;
@@ -9899,11 +9919,11 @@ function _blitzSetBlocked(b) {
 }
 // onDone fires once when the last chunk ends (or a safety timer elapses);
 // never fires if the speech was superseded or stopped.
-function _blitzSpeak(text, onDone) {
+function _blitzSpeak(text, onDone, force) {
     const gen = ++_blitzSpeakGen;
     let fired = false;
     const done = () => { if(fired || gen !== _blitzSpeakGen) return; fired = true; if(onDone) onDone(); };
-    if(!_blitzVoiceOn || !('speechSynthesis' in window) || !text) { done(); return; }
+    if(!(_blitzVoiceOn || force) || !('speechSynthesis' in window) || !text) { done(); return; }
     let chunks;
     try { chunks = _blitzChunks(_blitzSpeechText(text)); } catch(e) { done(); return; }
     if(!chunks.length) { done(); return; }
@@ -9911,7 +9931,7 @@ function _blitzSpeak(text, onDone) {
     // the engine can sit "paused" after the tab was backgrounded. Only cancel when
     // something is actually queued, then give WebKit a beat before speaking.
     const ss = speechSynthesis;
-    const busy = ss.speaking || ss.pending;
+    const busy = ss.speaking || ss.pending || Date.now() - _blitzCancelAt < 120;   // v129.3: also just after a Stop/Next cut it off
     try { if(busy) ss.cancel(); ss.resume(); } catch(e) {}
     let started = false, suspect = null;
     // v129.2: iOS 27 can take well over a second to start; the old 1.8s limit cut it off.
@@ -9956,7 +9976,7 @@ function _blitzSpeak(text, onDone) {
 }
 function _blitzSpeechStop() {
     _blitzSpeakGen++;
-    if('speechSynthesis' in window) { try { speechSynthesis.cancel(); } catch(e) {} }
+    if('speechSynthesis' in window) { try { if(speechSynthesis.speaking || speechSynthesis.pending) _blitzCancelAt = Date.now(); speechSynthesis.cancel(); } catch(e) {} }
 }
 // v128.3: question + options as spoken text ("A. Sepsis. B. Hypovolaemia. ...")
 var _blitzReadOpts = localStorage.getItem('mrcs-blitz-readopts') !== '0';
@@ -10213,16 +10233,63 @@ function blitzAnswer(letter) {
         const track = $('blitz-ring-track'), ring = $('blitz-ring');
         if(track) track.style.display = _blitzPace > 0 ? '' : 'none';
         if(ring) ring.style.width = '100%';
-        _blitzSpeak(_blitzReadbackText(item, ok), () => {
-            if(!blitzSession || blitzSession.items[blitzSession.idx] !== item) return;
-            _blitzAwaitSpeech = false;
-            if(_blitzHeld) { _blitzAdvRemain = _blitzPace * 1000; _blitzAdvEndsAt = Date.now() + _blitzAdvRemain; return; }
-            _blitzStartAdvance();
-        });
+        _blitzSpeak(_blitzReadbackText(item, ok), () => _blitzAfterSpeech(item));
     } else {
         _blitzSpeechStop();   // v128.3: don't keep reading options after the tap
         _blitzStartAdvance();
     }
+}
+
+function _blitzAfterSpeech(item) {
+    if(!blitzSession || blitzSession.items[blitzSession.idx] !== item) return;
+    _blitzAwaitSpeech = false;
+    if(_blitzHeld) { _blitzAdvRemain = _blitzPace * 1000; _blitzAdvEndsAt = Date.now() + _blitzAdvRemain; return; }
+    _blitzStartAdvance();
+}
+// v129.3: read the question again. After an answer, the countdown to the next question
+// waits for it and then starts afresh; a Hold stays held.
+function blitzReread() {
+    const s = blitzSession; if(!s) return;
+    const item = s.items[s.idx]; if(!item) return;
+    if(!item._recorded) { _blitzSpeak(_blitzQuestionSpeech(item), null, true); return; }
+    const held = _blitzHeld;
+    _blitzClearAdvance();
+    _blitzAwaitSpeech = true;
+    if(held) { _blitzHeld = true; const hold = $('blitz-hold'); if(hold) hold.textContent = '▶ Resume'; }
+    const ring = $('blitz-ring'); if(ring) ring.style.width = '100%';
+    _blitzSpeak(_blitzQuestionSpeech(item), () => _blitzAfterSpeech(item), true);
+}
+
+// ===== v129.3: read aloud in Drill (also Wrongs + past papers, which run through it) =====
+// Same engine, voice, speed, options and answer read-out settings as Blitz; own on/off switch.
+var _drillVoiceOn = localStorage.getItem('mrcs-drill-voice') !== '0';
+function _drillItem() { return reclearSession ? reclearSession.items[reclearSession.idx] : null; }
+function _drillSayQuestion() {
+    const item = _drillItem();
+    if(_drillVoiceOn && item) _blitzSpeak(_blitzQuestionSpeech(item), null, true);
+    else _blitzSpeechStop();
+}
+function _drillSayAnswer(item) {
+    if(_drillVoiceOn && _blitzReadback !== 'off') _blitzSpeak(_blitzReadbackText(item, item._objCorrect), null, true);
+    else _blitzSpeechStop();   // don't keep reading the question once it's answered
+}
+function drillReread() {
+    const item = _drillItem();
+    if(item) _blitzSpeak(_blitzQuestionSpeech(item), null, true);
+}
+function _drillRenderVoice() {
+    document.querySelectorAll('.drill-voice-btn').forEach(b => {
+        b.textContent = 'Read aloud: ' + (_drillVoiceOn ? 'on' : 'off');
+        b.setAttribute('aria-pressed', _drillVoiceOn ? 'true' : 'false');
+    });
+}
+function drillToggleVoice() {
+    _drillVoiceOn = !_drillVoiceOn;
+    localStorage.setItem('mrcs-drill-voice', _drillVoiceOn ? '1' : '0');
+    _drillRenderVoice();
+    if(!_drillVoiceOn) { _blitzSpeechStop(); _blitzSetBlocked(false); return; }
+    const item = _drillItem();
+    if(item && !item._revealed) _drillSayQuestion();
 }
 
 function blitzOverrideCorrect() {
