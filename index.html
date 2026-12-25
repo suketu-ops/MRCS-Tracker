@@ -3,7 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>MRCS QBank Tracker Pro Max — v129.1 (exam 13 Jan 2027)</title>
+<title>MRCS QBank Tracker Pro Max — v129.2 (exam 13 Jan 2027)</title>
+<!-- v129.2 blitz audio: iPhone uses the voice chosen in Settings (Premium voices), Silent-mode notice, slow-start speech no longer cancelled -->
 <!-- v128.0 recall papers: year-wise exam-recall banks as Drill scopes -->
 <!-- v128.1 blitz voice: ranked natural voices + picker/speed, sentence-chunked speech, answer read-back -->
 <!-- v128.2 blitz undone-only: runs skip questions already answered (toggle) + setup screen redesign -->
@@ -2958,6 +2959,7 @@
         </div>
 
         <button class="btn bz-start" id="btn-blitz-start" onclick="startBlitzSession()" disabled>Start</button>
+        <p class="bz-mute" id="blitz-mute-setup" role="status" style="display:none;"></p>
 
         <details class="bz-more" id="blitz-more">
             <summary><span>Voice &amp; pace</span><span class="bz-more-sum" id="blitz-more-sum"></span></summary>
@@ -3011,6 +3013,7 @@
             <div class="rc-progress" id="blitz-progress-lbl">0 · 0/0</div>
             <div class="rc-timer" id="blitz-elapsed">0:00</div>
         </div>
+        <p class="bz-mute warn" id="blitz-mute-run" role="status" style="display:none;"></p>
         <div class="rc-topic" id="blitz-topic-tag"></div>
         <div class="blitz-qtext" id="blitz-qtext"></div>
         <div class="blitz-options" id="blitz-options"></div>
@@ -3121,6 +3124,8 @@
 .bz-lbl { font-size: 0.74rem; opacity: 0.75; margin-bottom: 6px; }
 .bz-sel { width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; min-height: 40px; font-size: 0.85rem; font-family: inherit; background: var(--bz-fill); color: inherit; border: 1px solid var(--bz-line); border-radius: 10px; padding: 6px 10px; }
 .bz-sel option { color: #111; }
+.bz-mute { font-size: 0.85rem; line-height: 1.4; margin: 12px 0 0; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--stroke); text-align: left; }
+.bz-mute.warn { border-color: var(--warn); }
 .bz-note { font-size: 0.7rem; opacity: 0.65; margin-top: 6px; }
 .bz-link { background: none; border: 0; padding: 12px 0 0; font-size: 0.85rem; font-weight: 600; color: var(--accent2) !important; cursor: pointer; min-height: 44px; }
 /* v129 Wrongs */
@@ -9772,6 +9777,15 @@ let _blitzSpeakGen = 0;
 const _blitzBadVoices = {};   // v128.9: names that produced no speech this page load
 let _blitzUtterRefs = [];     // v128.9: keep utterances alive (GC drops onend/onstart)
 const _blitzIsIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+// v129.2: iOS never lists downloaded Premium/Enhanced voices to web pages (WebKit bug
+// 290497), but an utterance with lang en-GB and NO voice is spoken in the one chosen in
+// iPhone Settings (heard on his iPhone, 25 Dec 2026: Jamie Premium). So Auto on iOS names
+// no voice. Picks saved before this was possible are cleared once.
+if(_blitzIsIOS && !localStorage.getItem('mrcs-blitz-ios-voice')) {
+    localStorage.setItem('mrcs-blitz-ios-voice', '1');
+    localStorage.setItem('mrcs-blitz-voice-name', '');
+    _blitzVoiceName = '';
+}
 let _blitzAwaitSpeech = false;   // answer read-back playing; auto-advance countdown waits for it
 const BLITZ_RATES = [0.9, 1, 1.1, 1.25, 1.4];
 const _BLITZ_NOVELTY = /albert|bad news|bahh|bells|boing|bubbles|cellos|good news|jester|organ|superstar|trinoids|whisper|wobble|zarvox|\bfred\b|junior|ralph|kathy|eddy|\bflo\b|grandma|grandpa|\breed\b|rocko|sandy|shelley/i;
@@ -9809,6 +9823,7 @@ function _blitzPickVoice() {
         const m = (speechSynthesis.getVoices() || []).find(v => v.name === _blitzVoiceName);
         if(m && !/siri/i.test(m.name) && !_blitzBadVoices[m.name]) return (_blitzVoice = m);
     }
+    if(_blitzIsIOS) return null;   // v129.2: let iOS use the voice chosen in Settings
     _blitzVoice = _blitzVoiceList()[0] || null;
     return _blitzVoice;
 }
@@ -9859,6 +9874,29 @@ function _blitzChunks(text) {
     if(cur.trim()) out.push(cur.trim());
     return out.filter(c => /[a-z0-9]/i.test(c)).slice(0, 24);
 }
+// v129.2: iOS 27 never starts speech while the iPhone is on Silent (WebKit bug 333519).
+// No web API can read the switch or override it for speechSynthesis, so say so on screen.
+let _blitzSpeechBlocked = false;   // last attempt never fired onstart
+function _blitzMuteNotice() {
+    const setup = $('blitz-mute-setup'), run = $('blitz-mute-run');
+    const msg = !_blitzSpeechBlocked ? 'To hear the questions, take your iPhone off Silent.'
+        : _blitzIsIOS ? 'No sound? Your iPhone is probably on Silent. Turn Silent mode off and the next question should be read aloud.'
+        : 'The voice didn’t start. Try another one in Voice & pace.';
+    if(setup) {
+        setup.textContent = msg;
+        setup.classList.toggle('warn', _blitzSpeechBlocked);
+        setup.style.display = _blitzVoiceOn && (_blitzIsIOS || _blitzSpeechBlocked) ? '' : 'none';
+    }
+    if(run) {
+        run.textContent = msg;
+        run.style.display = _blitzVoiceOn && _blitzSpeechBlocked ? '' : 'none';
+    }
+}
+function _blitzSetBlocked(b) {
+    if(_blitzSpeechBlocked === b) return;
+    _blitzSpeechBlocked = b;
+    _blitzMuteNotice();
+}
 // onDone fires once when the last chunk ends (or a safety timer elapses);
 // never fires if the speech was superseded or stopped.
 function _blitzSpeak(text, onDone) {
@@ -9875,7 +9913,9 @@ function _blitzSpeak(text, onDone) {
     const ss = speechSynthesis;
     const busy = ss.speaking || ss.pending;
     try { if(busy) ss.cancel(); ss.resume(); } catch(e) {}
-    let started = false;
+    let started = false, suspect = null;
+    // v129.2: iOS 27 can take well over a second to start; the old 1.8s limit cut it off.
+    const wait = _blitzSpeechBlocked ? 2000 : (_blitzIsIOS ? 4000 : 1800);
     const queue = (useVoice) => {
         if(gen !== _blitzSpeakGen) return;
         const v = useVoice ? _blitzPickVoice() : null;
@@ -9886,20 +9926,28 @@ function _blitzSpeak(text, onDone) {
             u.rate = _blitzRate;
             u.pitch = 1;
             u.volume = 1;
-            if(i === 0) u.onstart = () => { started = true; };
+            if(i === 0) u.onstart = () => {
+                started = true;
+                _blitzSetBlocked(false);
+                // only now is it certain the voice was at fault, not the Silent switch
+                if(suspect && !useVoice) { _blitzBadVoices[suspect] = true; _blitzVoice = null; try { _blitzRenderVoiceControls(); } catch(e) {} }
+            };
             if(i === chunks.length - 1) { u.onend = done; u.onerror = () => { if(!started && useVoice && v) return; done(); }; }
             _blitzUtterRefs.push(u);
             try { ss.speak(u); } catch(e) {}
         });
         // v128.9: a listed-but-unusable voice plays nothing and never fires onstart.
-        // Retry once on the default English voice and stop picking that one.
-        if(useVoice && v) setTimeout(() => {
-            if(started || gen !== _blitzSpeakGen) return;
-            _blitzBadVoices[v.name] = true; _blitzVoice = null;
+        // Retry once on the default English voice; if that is silent too, speech is
+        // blocked on this device: show the notice and let the run carry on.
+        setTimeout(() => {
+            if(started || gen !== _blitzSpeakGen || document.hidden) return;
+            const retry = useVoice && v && !_blitzSpeechBlocked;
+            _blitzSetBlocked(true);
+            if(!retry) { done(); return; }
+            suspect = v.name;
             try { ss.cancel(); } catch(e) {}
             setTimeout(() => queue(false), 120);
-            try { _blitzRenderVoiceControls(); } catch(e) {}
-        }, 1800);
+        }, wait);
     };
     if(busy && _blitzIsIOS) setTimeout(() => queue(true), 120);
     else queue(true);
@@ -9937,11 +9985,12 @@ function _blitzReadbackText(item, ok) {
 
 // --- voice controls ---
 function _blitzRenderVoiceControls() {
+    _blitzMuteNotice();
     const sel = $('blitz-voice-sel');
     if(sel) {
         const list = _blitzVoiceList();
         const best = list[0];
-        const html = ['<option value="">Auto' + (best ? ' — ' + best.name.replace(/[<>&"]/g, '') : ' voice') + '</option>']
+        const html = ['<option value="">' + (_blitzIsIOS ? 'iPhone voice (from Settings)' : 'Auto' + (best ? ' — ' + best.name.replace(/[<>&"]/g, '') : ' voice')) + '</option>']
             .concat(list.map(v => {
                 const n = String(v.name).replace(/[<>&"]/g, '');
                 return '<option value="' + n + '">' + n + ' (' + String(v.lang).replace(/[<>&"]/g, '') + ')</option>';
@@ -9959,7 +10008,7 @@ function _blitzRenderVoiceControls() {
         if(!_blitzVoiceOn) sum.textContent = 'Silent · ' + (_blitzPace > 0 ? _blitzPace + 's' : 'tap to advance');
         else {
             const v = _blitzPickVoice();
-            const vn = v ? String(v.name).replace(/\s*\(.*\)\s*$/, '') : 'Default';
+            const vn = v ? String(v.name).replace(/\s*\(.*\)\s*$/, '') : (_blitzIsIOS ? 'iPhone voice' : 'Default');
             sum.textContent = vn + ' · ' + _blitzRate + '\u00d7 · ' + (_blitzReadOpts ? 'options · ' : '') + (_blitzReadback === 'off' ? 'no read-out' : (_blitzReadback === 'why' ? 'answer + why' : 'answer')) + ' · ' + (_blitzPace > 0 ? _blitzPace + 's' : 'tap');
         }
     }
