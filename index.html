@@ -3,7 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>MRCS QBank Tracker Pro Max — v129.5 (exam 13 Jan 2027)</title>
+<title>MRCS QBank Tracker Pro Max — v129.6 (exam 13 Jan 2027)</title>
+<!-- v129.6 corrected questions reach banks already saved on this device -->
 <!-- v129.5 read-aloud highlight for Google voices: a short phrase, timed to the voice, instead of the whole sentence -->
 <!-- v129.4 a highlight follows the words while they are read aloud (Blitz + Drill) -->
 <!-- v129.3 read aloud in Drill too (same voice + speed settings as Blitz), Read question button in both -->
@@ -8923,6 +8924,72 @@ function _reclearRowToLegacy(row) {
 let _reclearBankCache = {};   // scope -> array (legacy-shaped, ready for the drill UI)
 let _reclearBankMode = false;
 
+// ===== v129.6: corrected questions reach banks already saved on this device =====
+// Blitz and past papers used to download again only when the number of questions
+// changed, and the Drill bank never did, so a corrected question kept its old text.
+// mrcs_bank_meta holds one version per bank; it is bumped whenever questions are
+// corrected. If the saved copy has another version, the bank is downloaded once.
+// Offline, slow (>2.5s) or a failed download: the saved copy stays in use.
+const BANK_VERSION_KEY = { drill: 'current_version', blitz: 'blitz_version', recall: 'recall_version' };
+let _bankRemote = null, _bankRemoteAt = 0, _bankRemoteP = null;
+const _bankFreshP = {}, _bankOk = {};
+function _bankRemoteVersion(name) { return (_bankRemote && _bankRemote[BANK_VERSION_KEY[name]]) || ''; }
+async function _bankRemoteVersions() {
+    if(!isSupabaseConfigured() || navigator.onLine === false) return null;
+    if(_bankRemoteAt && Date.now() - _bankRemoteAt < (_bankRemote ? 300000 : 30000)) return _bankRemote;
+    if(_bankRemoteP) return _bankRemoteP;
+    _bankRemoteP = (async () => {
+        const ctl = (typeof AbortController === 'function') ? new AbortController() : null;
+        const t = ctl ? setTimeout(() => ctl.abort(), 2500) : null;
+        let got = null;
+        try {
+            const res = await fetch(SUPABASE_URL + '/rest/v1/mrcs_bank_meta?select=key,value', {
+                headers: { 'apikey': SUPABASE_KEY, 'Authorization': 'Bearer ' + SUPABASE_KEY },
+                cache: 'no-store', signal: ctl ? ctl.signal : undefined
+            });
+            const rows = res.ok ? await res.json() : null;
+            if(Array.isArray(rows)) { got = {}; rows.forEach(r => { got[r.key] = r.value; }); }
+        } catch(e) {}
+        finally { if(t) clearTimeout(t); }
+        if(got) _bankRemote = got;
+        _bankRemoteAt = Date.now();
+        _bankRemoteP = null;
+        return _bankRemote;
+    })();
+    return _bankRemoteP;
+}
+function _bankIdbState(db) {   // {rows, version} of a saved bank (all three share the same store names)
+    return new Promise((resolve, reject) => {
+        const tx = db.transaction(['questions', 'meta'], 'readonly');
+        const c = tx.objectStore('questions').count(), m = tx.objectStore('meta').get('version');
+        tx.oncomplete = () => resolve({ rows: c.result || 0, version: (m.result && m.result.value) || '' });
+        tx.onerror = () => reject(tx.error);
+    });
+}
+function _bankEnsureFresh(name, statusEl) {
+    if(_bankFreshP[name]) return _bankFreshP[name];
+    return (_bankFreshP[name] = (async () => {
+        try {
+            const v = await _bankRemoteVersions();
+            const want = v && v[BANK_VERSION_KEY[name]];
+            if(!want || _bankOk[name] === want) return;
+            const db = await (name === 'drill' ? _reclearIdbOpen() : name === 'blitz' ? _blitzIdbOpen() : _recallIdbOpen());
+            const have = await _bankIdbState(db);
+            if(!have.rows) return;                       // nothing saved yet: the normal first download handles it
+            if(have.version === want) { _bankOk[name] = want; return; }
+            if(statusEl) statusEl.textContent = 'Downloading corrected questions…';
+            const fresh = await (name === 'drill' ? _reclearFetchFromCloud('all') : name === 'blitz' ? _blitzFetchFromCloud() : _recallFetchFromCloud());
+            if(!fresh || !fresh.length) return;
+            await (name === 'drill' ? _reclearIdbReplaceAll(db, fresh, want) : name === 'blitz' ? _blitzIdbReplaceAll(db, fresh) : _recallIdbReplaceAll(db, fresh));
+            _bankOk[name] = want;
+            if(name === 'drill') { _reclearBankCache = {}; _debriefBankCache = null; }
+            else if(name === 'blitz') _debriefBlitzBankCache = null;
+            else _recallRowsMem = null;
+        } catch(e) { console.warn('[bank] refresh check failed:', name, e); }
+        finally { delete _bankFreshP[name]; }
+    })());
+}
+
 async function _reclearFetchFromCloud(scope) {
     if (!isSupabaseConfigured()) return null;
     // v119: always pull the whole table; every scope is resolved client-side by
@@ -8936,7 +9003,7 @@ async function _reclearFetchFromCloud(scope) {
     const out = [];
     try {
         for (let offset = 0; ; offset += PAGE) {
-            const res = await fetch(SUPABASE_URL + '/rest/v1/mrcs_questions?select=*' + filter, {
+            const res = await fetch(SUPABASE_URL + '/rest/v1/mrcs_questions?select=*&order=qhash' + filter, {
                 headers: {
                     'apikey': SUPABASE_KEY, 'Authorization': 'Bearer ' + SUPABASE_KEY,
                     'Range': offset + '-' + (offset + PAGE - 1)
@@ -8960,6 +9027,7 @@ async function reclearLoadFromBank(scope) {
     if($('btn-reclear-start')) $('btn-reclear-start').disabled = true;
     if(statusEl) statusEl.textContent = 'Loading ' + (scope === 'all' ? 'full' : 'CSC') + ' bank\u2026';
     try {
+        await _bankEnsureFresh('drill', statusEl);
         let pool = _reclearBankCache[scope];
         if(!pool) {
             // 1) IndexedDB cache -- instant, works offline, shared with the
@@ -9450,6 +9518,7 @@ function _blitzIdbReplaceAll(db, rows) {
         tx.objectStore(BLITZ_IDB_STORE).clear();
         rows.forEach(r => tx.objectStore(BLITZ_IDB_STORE).put(r));
         tx.objectStore(BLITZ_IDB_META).put({key:'fetchedAt', value: Date.now()});
+        tx.objectStore(BLITZ_IDB_META).put({key:'version', value: _bankRemoteVersion('blitz')});
         tx.oncomplete = () => resolve();
         tx.onerror = () => reject(tx.error);
     });
@@ -9481,7 +9550,7 @@ async function _blitzFetchFromCloud() {
     const out = [];
     try {
         for(let offset = 0; ; offset += PAGE) {
-            const res = await fetch(SUPABASE_URL + '/rest/v1/mrcs_blitz_questions?select=*', {
+            const res = await fetch(SUPABASE_URL + '/rest/v1/mrcs_blitz_questions?select=*&order=qkey', {
                 headers: {
                     'apikey': SUPABASE_KEY, 'Authorization': 'Bearer ' + SUPABASE_KEY,
                     'Range': offset + '-' + (offset + PAGE - 1)
@@ -9721,6 +9790,7 @@ async function blitzLoadBank(scope) {
     if(!_blitzIsDay(scope) && _blitzDaysOpen) { _blitzDaysOpen = false; _blitzRenderDays(); }
     if(statusEl) statusEl.textContent = 'Loading ' + _blitzScopeLabel(scope) + '…';
     try {
+        await _bankEnsureFresh('blitz', statusEl);
         let cached = null;
         try {
             const db = await _blitzIdbOpen();
@@ -10667,6 +10737,7 @@ function _recallIdbReplaceAll(db, rows) {
         tx.objectStore('questions').clear();
         rows.forEach(r => tx.objectStore('questions').put(r));
         tx.objectStore('meta').put({key:'fetchedAt', value: Date.now()});
+        tx.objectStore('meta').put({key:'version', value: _bankRemoteVersion('recall')});
         tx.oncomplete = () => resolve();
         tx.onerror = () => reject(tx.error);
     });
@@ -10691,7 +10762,7 @@ async function _recallFetchFromCloud() {
     const PAGE = 1000, out = [];
     try {
         for(let offset = 0; ; offset += PAGE) {
-            const res = await fetch(SUPABASE_URL + '/rest/v1/mrcs_recall_questions?select=*', {
+            const res = await fetch(SUPABASE_URL + '/rest/v1/mrcs_recall_questions?select=*&order=qkey', {
                 headers: { 'apikey': SUPABASE_KEY, 'Authorization': 'Bearer ' + SUPABASE_KEY, 'Range': offset + '-' + (offset + PAGE - 1) }
             });
             if(!res.ok && res.status !== 206) throw new Error('HTTP ' + res.status);
@@ -10704,6 +10775,7 @@ async function _recallFetchFromCloud() {
     } catch(e) { console.warn('[recall] cloud fetch failed:', e); return null; }
 }
 async function _recallLoadAll() {
+    await _bankEnsureFresh('recall');
     if(_recallRowsMem) return _recallRowsMem;
     let cached = null;
     try { const got = await _recallIdbGetAll(await _recallIdbOpen()); if(got.length) cached = got; }
@@ -19039,6 +19111,7 @@ let _debriefBankCache = null;
 let _debriefRenderToken = 0;
 
 async function _debriefGetBank() {
+    await _bankEnsureFresh('drill');
     if(_debriefBankCache) return _debriefBankCache;
     try { if(_reclearBankCache && _reclearBankCache.all && _reclearBankCache.all.length) return (_debriefBankCache = _reclearBankCache.all); } catch(e) {}
     try {
@@ -19198,6 +19271,7 @@ function _isBlitzSession(s) {
 
 let _debriefBlitzBankCache = null;
 async function _debriefGetBlitzBank() {
+    await _bankEnsureFresh('blitz');
     if(_debriefBlitzBankCache && _debriefBlitzBankCache.length) return _debriefBlitzBankCache;
     let rows = null;
     try {
